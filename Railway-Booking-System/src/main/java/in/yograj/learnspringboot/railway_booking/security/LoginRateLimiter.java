@@ -3,9 +3,12 @@ package in.yograj.learnspringboot.railway_booking.security;
 import in.yograj.learnspringboot.railway_booking.exception.LoginRateLimitException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import java.util.Comparator;
+import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -24,16 +27,24 @@ public class LoginRateLimiter {
     private final int maxAttemptsPerUsername;
     private final int maxAttemptsPerIp;
     private final long blockDurationMs;
+    private final int maxTrackedKeys;
 
     private final ConcurrentHashMap<String, AttemptEntry> attempts = new ConcurrentHashMap<>();
 
+    public LoginRateLimiter(int maxAttemptsPerUsername, int maxAttemptsPerIp, long blockDurationSeconds) {
+        this(maxAttemptsPerUsername, maxAttemptsPerIp, blockDurationSeconds, 10_000);
+    }
+
+    @Autowired
     public LoginRateLimiter(
             @Value("${railway.security.login.max-attempts-username:5}") int maxAttemptsPerUsername,
             @Value("${railway.security.login.max-attempts-ip:10}") int maxAttemptsPerIp,
-            @Value("${railway.security.login.block-duration-seconds:60}") long blockDurationSeconds) {
+            @Value("${railway.security.login.block-duration-seconds:60}") long blockDurationSeconds,
+            @Value("${railway.security.login.max-tracked-keys:10000}") int maxTrackedKeys) {
         this.maxAttemptsPerUsername = maxAttemptsPerUsername;
         this.maxAttemptsPerIp = maxAttemptsPerIp;
         this.blockDurationMs = blockDurationSeconds * 1000L;
+        this.maxTrackedKeys = Math.max(100, maxTrackedKeys);
     }
 
     private static class AttemptEntry {
@@ -175,6 +186,13 @@ public class LoginRateLimiter {
                 || (now - entry.firstAttemptTime > blockDurationMs
                 && now > entry.blockedUntil
                 && entry.pendingAttempts == 0)) {
+            if (existing == null && attempts.size() >= maxTrackedKeys) {
+                attempts.entrySet().stream()
+                        .filter(e -> e.getValue().pendingAttempts == 0)
+                        .min(Comparator.comparingLong(e -> e.getValue().firstAttemptTime))
+                        .map(Map.Entry::getKey)
+                        .ifPresent(attempts::remove);
+            }
             entry = new AttemptEntry(now);
             attempts.put(key, entry);
         }

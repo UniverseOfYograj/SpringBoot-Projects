@@ -167,6 +167,34 @@ public class RailoraMetrics {
     }
 
     /**
+     * Records public registration attempts across both registration endpoints with bounded low-cardinality tags.
+     */
+    public void recordRegistrationAttempt(String endpoint, String outcome) {
+        try {
+            meterRegistry.counter("railora.auth.register.attempt",
+                    "endpoint", sanitizeTag(endpoint, "unknown"),
+                    "outcome", sanitizeTag(outcome, "unknown")
+            ).increment();
+        } catch (Throwable t) {
+            log.warn("Failed to record registration attempt metric: {}", t.getMessage());
+        }
+    }
+
+    /**
+     * Records authentication session lifecycle events (refresh, reuse detection, logout, logout_all).
+     */
+    public void recordAuthTokenEvent(String action, String outcome) {
+        try {
+            meterRegistry.counter("railora.auth.token.events",
+                    "action", sanitizeTag(action, "unknown"),
+                    "outcome", sanitizeTag(outcome, "unknown")
+            ).increment();
+        } catch (Throwable t) {
+            log.warn("Failed to record auth token event metric: {}", t.getMessage());
+        }
+    }
+
+    /**
      * Refreshes outbox gauge values from the database cache.
      * Guaranteed to query the database at most once every 15 seconds regardless of scrape frequency.
      */

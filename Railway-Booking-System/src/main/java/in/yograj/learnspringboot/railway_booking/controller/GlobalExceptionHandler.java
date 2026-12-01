@@ -2,16 +2,22 @@ package in.yograj.learnspringboot.railway_booking.controller;
 
 import in.yograj.learnspringboot.railway_booking.dto.ApiErrorResponse;
 import in.yograj.learnspringboot.railway_booking.exception.BadRequestException;
+import in.yograj.learnspringboot.railway_booking.exception.DuplicateUserException;
 import in.yograj.learnspringboot.railway_booking.exception.InvalidAdmissionPassException;
+import in.yograj.learnspringboot.railway_booking.exception.InvalidRefreshTokenException;
 import in.yograj.learnspringboot.railway_booking.exception.LoginRateLimitException;
+import in.yograj.learnspringboot.railway_booking.exception.PnrRateLimitException;
 import in.yograj.learnspringboot.railway_booking.exception.QueueUnavailableException;
 import in.yograj.learnspringboot.railway_booking.exception.QueueRateLimitException;
+import in.yograj.learnspringboot.railway_booking.exception.RegistrationRateLimitException;
 import in.yograj.learnspringboot.railway_booking.exception.ResourceNotFoundException;
 import in.yograj.learnspringboot.railway_booking.integration.railradar.exception.RailRadarSyncException;
+import in.yograj.learnspringboot.railway_booking.security.AuthCookieService;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
@@ -35,8 +41,15 @@ public class GlobalExceptionHandler {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private in.yograj.learnspringboot.railway_booking.observability.RailoraMetrics railoraMetrics;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private AuthCookieService authCookieService;
+
     public void setRailoraMetrics(in.yograj.learnspringboot.railway_booking.observability.RailoraMetrics railoraMetrics) {
         this.railoraMetrics = railoraMetrics;
+    }
+
+    public void setAuthCookieService(AuthCookieService authCookieService) {
+        this.authCookieService = authCookieService;
     }
 
     @ExceptionHandler(QueueUnavailableException.class)
@@ -81,6 +94,62 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
                 .header("Retry-After", String.valueOf(ex.getRetryAfterSeconds()))
                 .body(body);
+    }
+
+    @ExceptionHandler(RegistrationRateLimitException.class)
+    public ResponseEntity<ApiErrorResponse> handleRegistrationRateLimit(
+            RegistrationRateLimitException ex, HttpServletRequest request) {
+        ApiErrorResponse body = ApiErrorResponse.of(
+                HttpStatus.TOO_MANY_REQUESTS.value(),
+                HttpStatus.TOO_MANY_REQUESTS.getReasonPhrase(),
+                ex.getMessage(),
+                request.getRequestURI()
+        );
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header("Retry-After", String.valueOf(ex.getRetryAfterSeconds()))
+                .body(body);
+    }
+
+    @ExceptionHandler(PnrRateLimitException.class)
+    public ResponseEntity<ApiErrorResponse> handlePnrRateLimit(
+            PnrRateLimitException ex, HttpServletRequest request) {
+        ApiErrorResponse body = ApiErrorResponse.of(
+                HttpStatus.TOO_MANY_REQUESTS.value(),
+                HttpStatus.TOO_MANY_REQUESTS.getReasonPhrase(),
+                ex.getMessage(),
+                request.getRequestURI()
+        );
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header("Retry-After", String.valueOf(ex.getRetryAfterSeconds()))
+                .body(body);
+    }
+
+    @ExceptionHandler(DuplicateUserException.class)
+    public ResponseEntity<ApiErrorResponse> handleDuplicateUser(
+            DuplicateUserException ex, HttpServletRequest request) {
+        ApiErrorResponse body = ApiErrorResponse.of(
+                HttpStatus.CONFLICT.value(),
+                HttpStatus.CONFLICT.getReasonPhrase(),
+                ex.getMessage(),
+                request.getRequestURI()
+        );
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(body);
+    }
+
+    @ExceptionHandler(InvalidRefreshTokenException.class)
+    public ResponseEntity<ApiErrorResponse> handleInvalidRefreshToken(
+            InvalidRefreshTokenException ex, HttpServletRequest request) {
+        ApiErrorResponse body = ApiErrorResponse.of(
+                HttpStatus.UNAUTHORIZED.value(),
+                HttpStatus.UNAUTHORIZED.getReasonPhrase(),
+                ex.getMessage(),
+                request.getRequestURI()
+        );
+        ResponseEntity.BodyBuilder builder = ResponseEntity.status(HttpStatus.UNAUTHORIZED);
+        if (authCookieService != null) {
+            builder.header(HttpHeaders.SET_COOKIE, authCookieService.clearRefreshCookie().toString());
+        }
+        return builder.body(body);
     }
 
     @ExceptionHandler(InvalidAdmissionPassException.class)

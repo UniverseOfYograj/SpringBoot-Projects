@@ -35,7 +35,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
         {label && (
           <label
             htmlFor={id}
-            className="block text-xs font-semibold uppercase tracking-wider text-ink-secondary"
+            className="block text-sm font-medium text-ink-secondary"
           >
             {label}
             {required && <span className="ml-1 text-status-danger-text" aria-hidden="true">*</span>}
@@ -62,13 +62,13 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
               error ? errorId : helperText ? helperId : undefined
             }
             className={cn(
-              'w-full h-10 rounded-lg border bg-surface-card px-3.5 text-sm text-ink-primary',
-              'placeholder:text-ink-disabled transition-interact',
-              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 focus-visible:border-teal-500',
+              'w-full h-12 rounded-input border bg-surface-card px-4 text-base text-ink-primary',
+              'placeholder:text-ink-muted transition-colors duration-150',
+              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cobalt-500 focus-visible:border-cobalt-500',
               'disabled:bg-surface-muted disabled:text-ink-disabled disabled:cursor-not-allowed',
               error
                 ? 'border-status-danger-border focus-visible:ring-red-500 focus-visible:border-red-500 text-status-danger-text'
-                : 'border-surface-border hover:border-surface-subtle',
+                : 'border-surface-border hover:border-ink-muted',
               Boolean(leftIcon) && 'pl-10',
               Boolean(rightIcon) && 'pr-10',
               className,
@@ -87,13 +87,13 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
         </div>
 
         {error && (
-          <p id={errorId} role="alert" className="text-xs font-medium text-status-danger-text">
+          <p id={errorId} role="alert" className="text-sm font-medium text-status-danger-text">
             {error}
           </p>
         )}
 
         {!error && helperText && (
-          <p id={helperId} className="text-xs text-ink-muted">
+          <p id={helperId} className="text-sm text-ink-muted">
             {helperText}
           </p>
         )}
@@ -103,4 +103,5 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
 );
 
 Input.displayName = 'Input';
+export const Field = Input;
 export default Input;

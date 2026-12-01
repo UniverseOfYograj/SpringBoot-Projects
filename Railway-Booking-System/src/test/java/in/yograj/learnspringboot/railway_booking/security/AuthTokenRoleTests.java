@@ -3,17 +3,21 @@ package in.yograj.learnspringboot.railway_booking.security;
 import in.yograj.learnspringboot.railway_booking.controller.AuthController;
 import in.yograj.learnspringboot.railway_booking.dto.AuthResponse;
 import in.yograj.learnspringboot.railway_booking.dto.LoginRequest;
-import in.yograj.learnspringboot.railway_booking.dto.TokenRefreshRequest;
 import in.yograj.learnspringboot.railway_booking.entity.RefreshToken;
 import in.yograj.learnspringboot.railway_booking.entity.User;
 import in.yograj.learnspringboot.railway_booking.repository.UserRepository;
+import in.yograj.learnspringboot.railway_booking.security.AuthCookieService;
 import in.yograj.learnspringboot.railway_booking.service.RefreshTokenService;
 import in.yograj.learnspringboot.railway_booking.service.UserService;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
+import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseEntity;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -27,8 +31,10 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -89,11 +95,18 @@ class AuthTokenRoleTests {
         refreshToken.setToken("refresh-token-email");
         when(refreshTokenService.createRefreshToken(user)).thenReturn(refreshToken);
 
-        AuthResponse response = authController.login(new LoginRequest(email, "secret-pass")).getBody();
+        ResponseEntity<AuthResponse> entity = authController.login(new LoginRequest(email, "secret-pass"));
+        AuthResponse response = entity.getBody();
+        String setCookie = entity.getHeaders().getFirst(HttpHeaders.SET_COOKIE);
 
         assertNotNull(response);
         assertEquals("Bearer", response.tokenType());
-        assertEquals("refresh-token-email", response.refreshToken());
+        assertNotNull(setCookie);
+        assertTrue(setCookie.contains(AuthCookieService.DEFAULT_COOKIE_NAME + "=refresh-token-email"));
+        assertTrue(setCookie.contains("Path=/api/auth"));
+        assertTrue(setCookie.contains("HttpOnly"));
+        assertTrue(setCookie.contains("SameSite=Lax"));
+        assertFalse(setCookie.contains("Domain="));
         Claims claims = accessClaims(response.accessToken());
         assertEquals(username, claims.getSubject());
         assertEquals(role, claims.get("role", String.class));
@@ -123,9 +136,15 @@ class AuthTokenRoleTests {
         when(refreshTokenService.validateAndGetUser("refresh-token"))
                 .thenReturn(user);
 
-        AuthResponse response = authController.refresh(new TokenRefreshRequest("refresh-token")).getBody();
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/auth/refresh");
+        request.addHeader(HttpHeaders.ORIGIN, "http://localhost:5173");
+        request.setCookies(new Cookie(AuthCookieService.DEFAULT_COOKIE_NAME, "refresh-token"));
+
+        ResponseEntity<AuthResponse> entity = authController.refresh(null, request);
+        AuthResponse response = entity.getBody();
 
         assertNotNull(response);
+        assertNotNull(entity.getHeaders().getFirst(HttpHeaders.SET_COOKIE));
         Claims claims = accessClaims(response.accessToken());
         assertEquals("admin", claims.getSubject());
         assertEquals("ROLE_ADMIN", claims.get("role", String.class));

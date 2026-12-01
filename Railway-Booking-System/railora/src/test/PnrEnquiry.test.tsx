@@ -3,7 +3,10 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { PnrEnquiry } from '@/features/booking/components/PnrEnquiry';
 import { bookingApi } from '@/features/booking/api';
-import type { BookingDetailResponseDTO } from '@/features/booking/types';
+import type {
+  BookingDetailResponseDTO,
+  PublicPnrResponseDTO,
+} from '@/features/booking/types';
 
 vi.mock('@/features/booking/api', () => ({
   bookingApi: {
@@ -13,13 +16,8 @@ vi.mock('@/features/booking/api', () => ({
 
 const mockedBookingApi = vi.mocked(bookingApi);
 
-const mockBookingDetail: BookingDetailResponseDTO = {
-  bookingId: 201,
-  bookingRef: 'BKG-20261026-MAS01',
+const mockPublicPnr: PublicPnrResponseDTO = {
   pnr: '8492019482',
-  userId: 1,
-  username: 'passenger_arun',
-  journeyId: 10,
   trainNumber: '12601',
   trainName: 'Mangalore Mail',
   fromStationCode: 'MAS',
@@ -29,17 +27,17 @@ const mockBookingDetail: BookingDetailResponseDTO = {
   journeyDate: '2026-10-27',
   departureTime: '20:15:00',
   arrivalTime: '04:30:00',
-  coachId: 1,
-  coachNumber: 'B1',
-  coachType: 'AC_3_TIER',
-  seatId: 501,
-  seatNumber: 24,
-  seatType: 'LOWER',
-  seatAllocationId: 701,
   bookingStatus: 'CONFIRMED',
-  paymentStatus: 'SUCCESS',
-  amount: 500.0,
-  createdAt: '2026-10-26T12:00:00',
+  passengers: [
+    {
+      passengerNumber: 1,
+      maskedName: 'P******** A***',
+      coachNumber: 'B1',
+      seatNumber: 24,
+      seatType: 'LOWER',
+      bookingStatus: 'CONFIRMED',
+    },
+  ],
 };
 
 describe('PnrEnquiry Component', () => {
@@ -87,7 +85,7 @@ describe('PnrEnquiry Component', () => {
   });
 
   it('performs lookup with valid 10-digit PNR and renders complete booking details', async () => {
-    mockedBookingApi.getBookingByPnr.mockResolvedValueOnce(mockBookingDetail);
+    mockedBookingApi.getBookingByPnr.mockResolvedValueOnce(mockPublicPnr);
 
     render(
       <MemoryRouter>
@@ -103,11 +101,10 @@ describe('PnrEnquiry Component', () => {
 
     expect(mockedBookingApi.getBookingByPnr).toHaveBeenCalledWith('8492019482');
 
-    // Verify rendered booking details matching exact backend fields
+    // Verify rendered booking details matching exact public DTO fields
     expect(await screen.findByText('PNR: 8492019482')).toBeInTheDocument();
     expect(screen.getByText('12601 — Mangalore Mail')).toBeInTheDocument();
-    expect(screen.getByText('CONFIRMED')).toBeInTheDocument();
-    expect(screen.getByText('SUCCESS')).toBeInTheDocument();
+    expect(screen.getAllByText('CONFIRMED').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('MAS')).toBeInTheDocument();
     expect(screen.getByText('Chennai Central')).toBeInTheDocument();
     expect(screen.getByText('SBC')).toBeInTheDocument();
@@ -116,14 +113,13 @@ describe('PnrEnquiry Component', () => {
     expect(screen.getByText('Dep: 20:15:00')).toBeInTheDocument();
     expect(screen.getByText('Arr: 04:30:00')).toBeInTheDocument();
     expect(screen.getByText('B1 / #24')).toBeInTheDocument();
-    expect(screen.getByText(/LOWER \(AC_3_TIER\)/)).toBeInTheDocument();
-    expect(screen.getByText('passenger_arun')).toBeInTheDocument();
-    expect(screen.getByText('₹500.00')).toBeInTheDocument();
-    expect(screen.getByText('BKG-20261026-MAS01')).toBeInTheDocument();
+    expect(screen.getByText('LOWER')).toBeInTheDocument();
+    expect(screen.getByText('Public Reservation Record')).toBeInTheDocument();
+    expect(screen.getByText(/P\*{8} A\*{3}/)).toBeInTheDocument();
   });
 
   it('displays loading state while request is in flight', async () => {
-    let resolvePromise!: (val: BookingDetailResponseDTO) => void;
+    let resolvePromise!: (val: PublicPnrResponseDTO) => void;
     mockedBookingApi.getBookingByPnr.mockReturnValueOnce(
       new Promise((res) => {
         resolvePromise = res;
@@ -146,7 +142,7 @@ describe('PnrEnquiry Component', () => {
     expect(submitBtn).toBeDisabled();
 
     // Resolve request
-    resolvePromise(mockBookingDetail);
+    resolvePromise(mockPublicPnr);
     expect(await screen.findByText('PNR: 8492019482')).toBeInTheDocument();
     expect(screen.queryByText(/fetching pnr reservation details/i)).not.toBeInTheDocument();
   });
@@ -174,7 +170,7 @@ describe('PnrEnquiry Component', () => {
 
     // Click Try Again
     mockedBookingApi.getBookingByPnr.mockResolvedValueOnce({
-      ...mockBookingDetail,
+      ...mockPublicPnr,
       pnr: '9999999999',
     });
 
@@ -254,7 +250,7 @@ describe('PnrEnquiry Component', () => {
   });
 
   it('auto-searches when valid initialPnr prop is passed', async () => {
-    mockedBookingApi.getBookingByPnr.mockResolvedValueOnce(mockBookingDetail);
+    mockedBookingApi.getBookingByPnr.mockResolvedValueOnce(mockPublicPnr);
 
     render(
       <MemoryRouter>
@@ -266,5 +262,138 @@ describe('PnrEnquiry Component', () => {
       expect(mockedBookingApi.getBookingByPnr).toHaveBeenCalledWith('8492019482');
     });
     expect(await screen.findByText('PNR: 8492019482')).toBeInTheDocument();
+  });
+
+  it('renders unmasked passenger names and booking status for authenticated owner response shapes', async () => {
+    const ownerResponse: BookingDetailResponseDTO = {
+      bookingId: 401,
+      bookingRef: 'BKG-20261201-OWNER',
+      pnr: '7778889990',
+      userId: 9,
+      username: 'priya',
+      journeyId: 12,
+      trainNumber: '12951',
+      trainName: 'Rajdhani Express',
+      fromStationCode: 'NDLS',
+      fromStationName: 'New Delhi',
+      toStationCode: 'BCT',
+      toStationName: 'Mumbai Central',
+      journeyDate: '2026-12-05',
+      departureTime: '16:55:00',
+      arrivalTime: '08:35:00',
+      coachId: 1,
+      coachNumber: 'A1',
+      coachType: '2A',
+      seatId: 2,
+      seatNumber: 14,
+      seatType: 'LOWER',
+      seatAllocationId: 90,
+      bookingStatus: 'CONFIRMED',
+      paymentStatus: 'SUCCESS',
+      amount: 1950,
+      createdAt: '2026-12-01T08:00:00',
+      passengers: [
+        {
+          passengerId: 51,
+          fullName: 'Priya Nair',
+          age: 29,
+          gender: 'FEMALE',
+          berthPreference: 'LOWER',
+          seatId: 2,
+          seatNumber: 14,
+          seatType: 'LOWER',
+          coachId: 1,
+          coachNumber: 'A1',
+          coachType: '2A',
+          seatAllocationId: 90,
+        },
+        {
+          passengerId: 52,
+          fullName: 'Vikram Nair',
+          age: 32,
+          gender: 'MALE',
+          berthPreference: 'UPPER',
+          seatId: 3,
+          seatNumber: 15,
+          seatType: 'UPPER',
+          coachId: 1,
+          coachNumber: 'A1',
+          coachType: '2A',
+          seatAllocationId: 91,
+        },
+      ],
+    };
+    mockedBookingApi.getBookingByPnr.mockResolvedValueOnce(ownerResponse);
+
+    render(
+      <MemoryRouter>
+        <PnrEnquiry initialPnr="7778889990" />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('PNR: 7778889990')).toBeInTheDocument();
+    expect(screen.getByText(/1\. Priya Nair/)).toBeInTheDocument();
+    expect(screen.getByText(/2\. Vikram Nair/)).toBeInTheDocument();
+    expect(screen.getByText('A1 - Seat 14 (LOWER)')).toBeInTheDocument();
+    expect(screen.getByText('A1 - Seat 15 (UPPER)')).toBeInTheDocument();
+    expect(screen.getAllByText('CONFIRMED').length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('renders unmasked passenger names for authenticated admin response shapes including pending holds', async () => {
+    const adminResponse: BookingDetailResponseDTO = {
+      bookingId: 402,
+      bookingRef: 'BKG-20261201-ADMIN',
+      pnr: '6665554443',
+      userId: 42,
+      username: 'other_passenger',
+      journeyId: 14,
+      trainNumber: '12301',
+      trainName: 'Howrah Rajdhani Express',
+      fromStationCode: 'HWH',
+      fromStationName: 'Howrah Junction',
+      toStationCode: 'NDLS',
+      toStationName: 'New Delhi',
+      journeyDate: '2026-12-06',
+      departureTime: '16:55:00',
+      arrivalTime: '10:05:00',
+      coachId: 4,
+      coachNumber: 'B2',
+      coachType: '3A',
+      seatId: 8,
+      seatNumber: 31,
+      seatType: 'SIDE_LOWER',
+      seatAllocationId: 99,
+      bookingStatus: 'PENDING_PAYMENT',
+      paymentStatus: 'PENDING',
+      amount: 1200,
+      createdAt: '2026-12-01T09:00:00',
+      passengers: [
+        {
+          passengerId: 88,
+          fullName: 'Arjun Mehta',
+          age: 41,
+          gender: 'MALE',
+          seatId: 8,
+          seatNumber: 31,
+          seatType: 'SIDE_LOWER',
+          coachId: 4,
+          coachNumber: 'B2',
+          coachType: '3A',
+          seatAllocationId: 99,
+        },
+      ],
+    };
+    mockedBookingApi.getBookingByPnr.mockResolvedValueOnce(adminResponse);
+
+    render(
+      <MemoryRouter>
+        <PnrEnquiry initialPnr="6665554443" />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('PNR: 6665554443')).toBeInTheDocument();
+    expect(screen.getByText(/1\. Arjun Mehta/)).toBeInTheDocument();
+    expect(screen.getAllByText('PENDING_PAYMENT').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText(/payment pending for this reservation/i)).toBeInTheDocument();
   });
 });

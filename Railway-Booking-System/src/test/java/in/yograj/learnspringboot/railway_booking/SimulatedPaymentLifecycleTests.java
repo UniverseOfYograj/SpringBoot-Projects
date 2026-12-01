@@ -7,6 +7,8 @@ import in.yograj.learnspringboot.railway_booking.dto.CreateTrainRouteRequestDTO;
 import in.yograj.learnspringboot.railway_booking.dto.JourneyRequestDTO;
 import in.yograj.learnspringboot.railway_booking.dto.PaymentRequestDTO;
 import in.yograj.learnspringboot.railway_booking.dto.PaymentResponseDTO;
+import in.yograj.learnspringboot.railway_booking.dto.PassengerRequestDTO;
+import in.yograj.learnspringboot.railway_booking.dto.PublicPnrResponseDTO;
 import in.yograj.learnspringboot.railway_booking.dto.SimulatedPaymentSummaryDTO;
 import in.yograj.learnspringboot.railway_booking.dto.TrainStopRequestDTO;
 import in.yograj.learnspringboot.railway_booking.entity.Booking;
@@ -18,6 +20,7 @@ import in.yograj.learnspringboot.railway_booking.entity.Station;
 import in.yograj.learnspringboot.railway_booking.entity.Train;
 import in.yograj.learnspringboot.railway_booking.entity.User;
 import in.yograj.learnspringboot.railway_booking.exception.BadRequestException;
+import in.yograj.learnspringboot.railway_booking.exception.ResourceNotFoundException;
 import in.yograj.learnspringboot.railway_booking.exception.SeatHoldExpiredException;
 import in.yograj.learnspringboot.railway_booking.integration.githubdata.GitHubRailwayDataImportService;
 import in.yograj.learnspringboot.railway_booking.integration.railradar.RailRadarClient;
@@ -223,6 +226,65 @@ class SimulatedPaymentLifecycleTests {
         assertEquals(idempKey, txn.getIdempotencyKey());
         assertEquals(false, txn.getSimulateFailure());
         assertNull(txn.getFailureReason());
+    }
+
+    @Test
+    void publicPnrOnlyExposesMaskedConfirmedBookingDetails() {
+        User user = createUser("sim-public-pnr");
+        JourneySeatInventory inventory = inventories.get(0);
+        seatInventoryService.holdSeat(journeyId, inventory.getSeat().getSeatId(), 10,
+                runStops.get(0).getJourneyStopId(), runStops.get(2).getJourneyStopId(), user.getUsername());
+        BookingResponseDTO created = bookingService.createBooking(new CreateBookingRequestDTO(
+                journeyId, inventory.getSeat().getSeatId(),
+                runStops.get(0).getJourneyStopId(), runStops.get(2).getJourneyStopId(),
+                null, null, List.of(new PassengerRequestDTO(
+                        "Alice Example", 30, "FEMALE", inventory.getSeat().getSeatId(), null))),
+                user.getUsername());
+
+        assertThrows(ResourceNotFoundException.class, () -> bookingService.getPublicPnr(created.pnr()));
+
+        PaymentResponseDTO payment = bookingService.processSimulatedPaymentSuccess(
+                created.bookingRef(), "public-pnr-card-" + UUID.randomUUID(), "CARD", user.getUsername());
+        assertEquals("SIMULATED_CARD", payment.paymentMethod());
+
+        PublicPnrResponseDTO publicPnr = bookingService.getPublicPnr(created.pnr());
+        assertEquals(created.pnr(), publicPnr.pnr());
+        assertEquals("CONFIRMED", publicPnr.bookingStatus());
+        assertEquals(1, publicPnr.passengers().size());
+        assertEquals("A**** E******", publicPnr.passengers().get(0).maskedName());
+
+        BookingDetailResponseDTO cancelled = bookingService.cancelBooking(
+                created.bookingRef(), user.getUsername());
+        assertEquals("REFUNDED", cancelled.paymentStatus());
+        assertEquals("CANCELLED", bookingService.getPublicPnr(created.pnr()).bookingStatus());
+    }
+
+    @Test
+    void publicPnrDoesNotExposeBookingCancelledBeforeSuccessfulPayment() {
+        User user = createUser("sim-public-pnr-cancelled-unpaid");
+        BookingResponseDTO created = createPendingBookingForSeat(inventories.get(0), user, 10);
+
+        BookingDetailResponseDTO cancelled = bookingService.cancelBooking(
+                created.bookingRef(), user.getUsername());
+
+        assertEquals("CANCELLED", cancelled.bookingStatus());
+        assertEquals("CANCELLED", cancelled.paymentStatus());
+        assertThrows(ResourceNotFoundException.class, () -> bookingService.getPublicPnr(created.pnr()));
+    }
+
+    @Test
+    void simulatedPaymentIdempotencyKeyCannotBeReusedWithDifferentMethod() {
+        User user = createUser("sim-method-idempotency");
+        BookingResponseDTO created = createPendingBookingForSeat(inventories.get(0), user, 10);
+        String key = "sim-method-" + UUID.randomUUID();
+
+        bookingService.processSimulatedPaymentSuccess(
+                created.bookingRef(), key, "UPI", user.getUsername());
+
+        IllegalStateException exception = assertThrows(IllegalStateException.class,
+                () -> bookingService.processSimulatedPaymentSuccess(
+                        created.bookingRef(), key, "CARD", user.getUsername()));
+        assertTrue(exception.getMessage().contains("different payment method"));
     }
 
     @Test

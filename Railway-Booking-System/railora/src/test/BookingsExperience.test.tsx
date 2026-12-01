@@ -46,7 +46,6 @@ const testUser: UserResponse = {
 
 const testTokens: AuthResponse = {
   accessToken: 'valid-access-token',
-  refreshToken: 'valid-refresh-token',
   tokenType: 'Bearer',
   expiresIn: 3600,
   message: 'Success',
@@ -443,7 +442,22 @@ describe('BookingsPage experience', () => {
   it('switches to PNR Status Enquiry tab and allows PNR lookup', async () => {
     setSession(testTokens);
     mockedBookingApi.getBookingHistory.mockResolvedValueOnce(mockBookingsPageResponse);
-    mockedBookingApi.getBookingByPnr.mockResolvedValueOnce(mockBookingsPageResponse.content[0]);
+    mockedBookingApi.getBookingByPnr.mockResolvedValueOnce({
+      pnr: mockBookingsPageResponse.content[0].pnr || '8492019482',
+      trainNumber: mockBookingsPageResponse.content[0].trainNumber,
+      trainName: mockBookingsPageResponse.content[0].trainName,
+      fromStationCode: mockBookingsPageResponse.content[0].fromStationCode,
+      fromStationName: mockBookingsPageResponse.content[0].fromStationName,
+      toStationCode: mockBookingsPageResponse.content[0].toStationCode,
+      toStationName: mockBookingsPageResponse.content[0].toStationName,
+      journeyDate: mockBookingsPageResponse.content[0].journeyDate,
+      departureTime: mockBookingsPageResponse.content[0].departureTime,
+      arrivalTime: mockBookingsPageResponse.content[0].arrivalTime,
+      bookingStatus: mockBookingsPageResponse.content[0].bookingStatus,
+      coachNumber: mockBookingsPageResponse.content[0].coachNumber,
+      seatNumber: mockBookingsPageResponse.content[0].seatNumber,
+      seatType: mockBookingsPageResponse.content[0].seatType,
+    });
 
     render(
       <MemoryRouter initialEntries={['/bookings']}>

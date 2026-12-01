@@ -1,8 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter } from 'react-router-dom';
+import { MotionConfig } from 'framer-motion';
 import AppShell from '@/components/layout/AppShell';
 import AppRouter from '@/app/router';
 import { AuthProvider } from '@/features/auth/AuthContext';
+import { ThemeProvider } from '@/components/ui/ThemeProvider';
 
 /**
  * Global QueryClient — configured for enterprise-grade reliability:
@@ -29,9 +31,13 @@ export default function App() {
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <AuthProvider>
-          <AppShell>
-            <AppRouter />
-          </AppShell>
+          <ThemeProvider>
+            <MotionConfig reducedMotion="user">
+              <AppShell>
+                <AppRouter />
+              </AppShell>
+            </MotionConfig>
+          </ThemeProvider>
         </AuthProvider>
       </BrowserRouter>
     </QueryClientProvider>

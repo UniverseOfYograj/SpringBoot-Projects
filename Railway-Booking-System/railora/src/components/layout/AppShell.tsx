@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import Header from '@/components/layout/Header';
 import Footer from '@/components/layout/Footer';
+import MobileNavigation from '@/components/layout/MobileNavigation';
 
 interface AppShellProps {
   children: ReactNode;
@@ -12,7 +13,7 @@ interface AppShellProps {
  */
 export default function AppShell({ children }: AppShellProps) {
   return (
-    <div className="flex min-h-screen flex-col bg-surface-base text-ink-primary antialiased selection:bg-teal-100 selection:text-teal-900">
+    <div className="flex min-h-screen flex-col bg-surface-base text-ink-primary antialiased pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:pb-0">
       {/* ── Accessible skip link ── */}
       <a href="#main-content" className="skip-link">
         Skip to main content
@@ -33,6 +34,7 @@ export default function AppShell({ children }: AppShellProps) {
 
       {/* ── Global Footer ── */}
       <Footer />
+      <MobileNavigation />
     </div>
   );
 }

@@ -8,6 +8,19 @@ export interface StationOption {
   city: string;
 }
 
+export type TimeOfDay = 'early-morning' | 'morning' | 'afternoon' | 'evening';
+
+export const TIME_OF_DAY_OPTIONS: ReadonlyArray<{
+  value: TimeOfDay;
+  label: string;
+  range: string;
+}> = [
+  { value: 'early-morning', label: 'Early morning', range: '00:00–05:59' },
+  { value: 'morning', label: 'Morning', range: '06:00–11:59' },
+  { value: 'afternoon', label: 'Afternoon', range: '12:00–16:59' },
+  { value: 'evening', label: 'Evening', range: '17:00–23:59' },
+];
+
 /**
  * Curated list of major Indian Railways hub stations for quick selection pills.
  */
@@ -46,6 +59,59 @@ export function formatTimeString(timeStr: string | null | undefined): string {
     return `${hours}:${minutes}`;
   }
   return timeStr;
+}
+
+export function getTimeOfDay(timeStr: string | null | undefined): TimeOfDay | null {
+  if (!timeStr) return null;
+  const match = /^(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(timeStr.trim());
+  if (!match) return null;
+
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  if (hours > 23 || minutes > 59) return null;
+  if (hours < 6) return 'early-morning';
+  if (hours < 12) return 'morning';
+  if (hours < 17) return 'afternoon';
+  return 'evening';
+}
+
+export function formatTravelDate(dateStr: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr);
+  if (!match) return dateStr;
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const date = new Date(year, month - 1, day);
+  if (
+    date.getFullYear() !== year ||
+    date.getMonth() !== month - 1 ||
+    date.getDate() !== day
+  ) {
+    return dateStr;
+  }
+
+  return new Intl.DateTimeFormat('en-IN', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  }).format(date);
+}
+
+export function shiftTravelDate(dateStr: string, dayOffset: number): string | null {
+  if (!Number.isInteger(dayOffset) || validateTravelDate(dateStr)) return null;
+
+  const [year, month, day] = dateStr.split('-').map(Number);
+  const date = new Date(year, month - 1, day);
+  date.setDate(date.getDate() + dayOffset);
+  const shifted = [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, '0'),
+    String(date.getDate()).padStart(2, '0'),
+  ].join('-');
+
+  return validateTravelDate(shifted) ? null : shifted;
 }
 
 /**
@@ -131,14 +197,25 @@ export function validateTravelDate(dateStr: string): string | null {
   if (!regex.test(trimmed)) {
     return 'Travel date must be in YYYY-MM-DD format';
   }
-  const parsed = new Date(trimmed + 'T00:00:00');
-  if (isNaN(parsed.getTime())) {
+  const [year, month, day] = trimmed.split('-').map(Number);
+  const parsed = new Date(year, month - 1, day);
+  if (
+    Number.isNaN(parsed.getTime())
+    || parsed.getFullYear() !== year
+    || parsed.getMonth() !== month - 1
+    || parsed.getDate() !== day
+  ) {
     return 'Invalid travel date';
   }
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   if (parsed < today) {
     return 'Travel date cannot be in the past';
+  }
+  const latestDate = new Date(today);
+  latestDate.setDate(latestDate.getDate() + 60);
+  if (parsed > latestDate) {
+    return 'Travel date must be within the next 60 days';
   }
   return null;
 }

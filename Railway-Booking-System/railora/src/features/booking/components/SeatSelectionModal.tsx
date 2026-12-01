@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { motion } from 'framer-motion';
 import axios from 'axios';
 import {
   X,
@@ -20,8 +21,6 @@ import {
   Smartphone,
   Building2,
   Copy,
-  QrCode,
-  Sparkles,
   RefreshCw,
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
@@ -47,7 +46,9 @@ import type {
 } from '../types';
 import type { TrainSearchResponseDTO } from '@/features/search/types';
 import { ROUTES } from '@/lib/constants';
-import { parseHoldExpiry } from '@/lib/utils';
+import { parseHoldExpiry, getTodayDateString } from '@/lib/utils';
+import { ContinuousTrainLoader } from '@/components/ui/ContinuousTrainLoader';
+import { confirmationBadgeVariants, modalSpring, microSpring, hoverSpring, seatSpring } from '@/lib/motion';
 
 export const STANDARD_CLASS_NAMES: Record<string, string> = {
   '1A': 'AC First Class',
@@ -100,7 +101,7 @@ export function SeatSelectionModal({
   isOpen,
   onClose,
   train,
-  travelDate = new Date().toISOString().split('T')[0],
+  travelDate = getTodayDateString(),
   journeyId,
   admissionToken,
   quota,
@@ -124,12 +125,15 @@ export function SeatSelectionModal({
 
   const [seats, setSeats] = useState<SeatAvailabilityDTO[]>([]);
   const [selectedSeats, setSelectedSeats] = useState<SeatAvailabilityDTO[]>([]);
+  const [seatView, setSeatView] = useState<'schematic' | 'list'>('schematic');
   const [passengers, setPassengers] = useState<Record<number, PassengerForm>>({});
   const [heldSeatIds, setHeldSeatIds] = useState<number[]>([]);
   const [holdExpiresAt, setHoldExpiresAt] = useState<number | null>(null);
   const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null);
 
   const [fareQuote, setFareQuote] = useState<FareQuoteResponseDTO | null>(null);
+  const [fareQuoteError, setFareQuoteError] = useState<string | null>(null);
+  const [classAvailabilityNotice, setClassAvailabilityNotice] = useState<string | null>(null);
 
   const [booking, setBooking] = useState<BookingResponseDTO | null>(null);
   const [payment, setPayment] = useState<PaymentResponseDTO | null>(null);
@@ -181,6 +185,13 @@ export function SeatSelectionModal({
       setPayment(null);
       setError(null);
       setFareQuote(null);
+      setFareQuoteError(null);
+      setClassAvailabilityNotice(null);
+      return;
+    }
+
+    if (authState.status === 'loading') {
+      setLoading(true);
       return;
     }
 
@@ -188,6 +199,8 @@ export function SeatSelectionModal({
     async function loadJourneyData() {
       setLoading(true);
       setError(null);
+      setFareQuoteError(null);
+      setClassAvailabilityNotice(null);
       try {
         const journeys = await bookingApi.getJourneys({
           trainId: train.trainId,
@@ -247,7 +260,7 @@ export function SeatSelectionModal({
 
         // Fetch class-grouped availability
         let classList: TravelClassAvailabilityDTO[] = [];
-        if (typeof bookingApi.getJourneyClasses === 'function') {
+        if (authState.status === 'authenticated' && typeof bookingApi.getJourneyClasses === 'function') {
           try {
             const res = await bookingApi.getJourneyClasses(
               matchedJourney.journeyId,
@@ -258,7 +271,11 @@ export function SeatSelectionModal({
               classList = res;
             }
           } catch {
+            if (!active) return;
             classList = [];
+            setClassAvailabilityNotice(
+              'Some class details could not be loaded. Seat options below are based on the inventory returned for this journey.',
+            );
           }
         }
 
@@ -321,8 +338,6 @@ export function SeatSelectionModal({
                   : cCode === '2A'
                     ? 'AC 2 Tier'
                     : cCode);
-            const fare =
-              cCode === 'SL' ? 500 : cCode === '3A' ? 1000 : cCode === '2A' ? 1500 : 500;
             return {
               classCode: cCode,
               className: name,
@@ -330,32 +345,15 @@ export function SeatSelectionModal({
               availableSeats: avail,
               heldSeats: held,
               bookedSeats: booked,
-              baseFare: fare,
+              baseFare: 0,
               coaches: cList,
             };
           });
         }
 
-        // Enrich class names and fetch authoritative dynamic fare quotes from backend API
         for (const cls of classList) {
           if (STANDARD_CLASS_NAMES[cls.classCode]) {
             cls.className = STANDARD_CLASS_NAMES[cls.classCode];
-          }
-          try {
-            if (typeof bookingApi.getFareQuote === 'function') {
-              const quote = await bookingApi.getFareQuote({
-                journeyId: matchedJourney.journeyId,
-                travelClass: cls.classCode,
-                passengerCount: 1,
-                boardingJourneyStopId: matchedBoarding.journeyStopId,
-                alightingJourneyStopId: matchedAlighting.journeyStopId,
-              });
-              if (quote?.perPassengerFare?.total) {
-                cls.baseFare = quote.perPassengerFare.total;
-              }
-            }
-          } catch {
-            // Keep backend baseFare
           }
         }
 
@@ -465,14 +463,24 @@ export function SeatSelectionModal({
     return () => {
       active = false;
     };
-  }, [isOpen, train, travelDate, journeyId]);
+  }, [authState.status, isOpen, train, travelDate, journeyId]);
 
   // Fetch dynamic server-authoritative fare quote whenever journey, class, or passenger count changes
   useEffect(() => {
     if (!journey || !selectedClassCode) {
       setFareQuote(null);
+      setFareQuoteError(null);
       return;
     }
+
+    if (authState.status !== 'authenticated') {
+      setFareQuote(null);
+      setFareQuoteError(null);
+      return;
+    }
+
+    setFareQuote(null);
+    setFareQuoteError(null);
 
     const currentJourneyId = journey.journeyId;
     const currentClass = selectedClassCode;
@@ -493,10 +501,16 @@ export function SeatSelectionModal({
           });
           if (active) {
             setFareQuote(quote);
+            setFareQuoteError(null);
           }
+        } else if (active) {
+          setFareQuoteError('Fare details are unavailable. Please try again before booking.');
         }
       } catch {
-        // Fall back gracefully
+        if (active) {
+          setFareQuote(null);
+          setFareQuoteError('Fare details could not be loaded. Please try again before booking.');
+        }
       }
     }
 
@@ -505,25 +519,28 @@ export function SeatSelectionModal({
     return () => {
       active = false;
     };
-  }, [journey, selectedClassCode, selectedSeats.length, boardingStop?.journeyStopId, alightingStop?.journeyStopId]);
+  }, [authState.status, journey, selectedClassCode, selectedSeats.length, boardingStop?.journeyStopId, alightingStop?.journeyStopId]);
 
   if (!isOpen) return null;
 
   const currentClass = classes.find((c) => c.classCode === selectedClassCode) || null;
-  const singleFare = fareQuote?.perPassengerFare.total ?? currentClass?.baseFare ?? null;
+  const singleFare = fareQuote?.perPassengerFare.total
+    ?? (currentClass && currentClass.baseFare > 0 ? currentClass.baseFare : null);
   const totalFare = fareQuote?.bookingTotal ?? (singleFare ? singleFare * Math.max(1, selectedSeats.length) : null);
   const distanceKm = fareQuote?.distanceKm ?? booking?.distanceKm ?? null;
 
   // Filter seats based on active class and coach selection
-  const displayedSeats = seats.filter((s) => {
-    if (selectedCoachNumber && s.coachNumber !== selectedCoachNumber) {
-      return false;
-    }
-    if (selectedClassCode && s.coachType && s.coachType !== selectedClassCode) {
-      return false;
-    }
-    return true;
-  });
+  const displayedSeats = seats
+    .filter((s) => {
+      if (selectedCoachNumber && s.coachNumber !== selectedCoachNumber) {
+        return false;
+      }
+      if (selectedClassCode && s.coachType && s.coachType !== selectedClassCode) {
+        return false;
+      }
+      return true;
+    })
+    .sort((a, b) => a.seatNumber - b.seatNumber);
 
   function toggleSeatSelection(seat: SeatAvailabilityDTO) {
     if (seat.status !== 'AVAILABLE') return;
@@ -910,11 +927,20 @@ export function SeatSelectionModal({
     return `${mins}:${secs.toString().padStart(2, '0')}`;
   }
 
-  function renderSeatButton(seat: SeatAvailabilityDTO) {
+  function renderSeatButton(seat: SeatAvailabilityDTO, view: 'schematic' | 'list' = 'schematic') {
     const isAvailable = seat.status === 'AVAILABLE';
     const isSelected = selectedSeats.some((s) => s.seatId === seat.seatId);
     const isOnHold = seat.status === 'HOLD';
     const isBooked = seat.status === 'BOOKED';
+    const statusLabel = isSelected
+      ? 'Selected'
+      : isAvailable
+        ? 'Available'
+        : isOnHold
+          ? 'On hold'
+          : isBooked
+            ? 'Booked'
+            : seat.status;
 
     const getBerthShort = (type: string) => {
       const t = (type || '').toUpperCase();
@@ -929,65 +955,91 @@ export function SeatSelectionModal({
     };
 
     return (
-      <button
+      <motion.button
         key={seat.seatId}
         type="button"
         disabled={!isAvailable}
         onClick={() => toggleSeatSelection(seat)}
+        whileHover={isAvailable ? { scale: 1.05, transition: hoverSpring } : undefined}
+        whileTap={isAvailable ? { scale: 0.92, transition: microSpring } : undefined}
+        animate={isSelected ? { scale: 1.04, transition: seatSpring } : { scale: 1, transition: seatSpring }}
         className={[
-          'group flex flex-col items-center justify-between rounded-xl p-2 sm:p-2.5 border text-xs font-semibold transition-all duration-200 cursor-pointer relative',
+          view === 'list'
+            ? 'flex min-h-14 w-full items-center justify-between gap-3 rounded-lg border px-3 py-2 text-left text-sm font-medium cursor-pointer'
+            : 'group relative flex min-h-24 flex-col items-center justify-between rounded-xl border p-2 text-xs font-semibold cursor-pointer sm:p-2.5',
           isSelected
-            ? 'border-teal-400 bg-gradient-to-b from-teal-600 via-teal-700 to-navy-900 text-white shadow-md ring-2 ring-teal-400/50 scale-[1.02]'
+            ? 'border-cobalt-600 bg-cobalt-600 text-ink-inverse shadow-e1 ring-2 ring-cobalt-400/50'
             : isAvailable
-              ? 'border-teal-500/40 bg-white text-ink-primary hover:border-teal-600 hover:bg-teal-50/70 hover:shadow-xs shadow-2xs'
+              ? 'border-cobalt-500/40 bg-surface-card text-ink-primary shadow-e1 hover:border-cobalt-500 hover:bg-cobalt-50/70 hover:shadow-e1'
               : isOnHold
-                ? 'border-amber-300 bg-amber-50/80 text-amber-700 cursor-not-allowed opacity-80'
-                : isBooked
-                  ? 'border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed opacity-60'
-                  : 'border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed opacity-60',
+                ? 'border-status-warning-border bg-status-warning-bg/80 text-status-warning-text opacity-90'
+                : 'border-surface-border bg-surface-muted text-ink-disabled opacity-80',
+          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cobalt-500 focus-visible:ring-offset-2',
         ].join(' ')}
-        aria-label={`Seat ${seat.seatNumber}, Coach ${seat.coachNumber}, ${seat.seatType}, ${seat.status}`}
+        aria-pressed={isSelected}
+        aria-label={`Seat ${seat.seatNumber}, Coach ${seat.coachNumber}, ${seat.seatType}, ${statusLabel}`}
       >
-        {/* Top Header of Seat: Coach + Berth Tag */}
-        <div className="flex w-full items-center justify-between text-[10px] mb-1">
-          <span className={isSelected ? 'text-teal-200 font-bold' : 'text-slate-400 font-mono'}>
-            {seat.coachNumber}
-          </span>
-          <span className={[
-            'rounded px-1 py-0.2 text-[9px] font-extrabold uppercase tracking-wider',
-            isSelected
-              ? 'bg-teal-400 text-navy-950 shadow-xs'
-              : isAvailable
-                ? 'bg-teal-100 text-teal-800'
-                : 'bg-slate-200 text-slate-500',
-          ].join(' ')}>
-            {getBerthShort(seat.seatType)}
-          </span>
-        </div>
-
-        {/* Seat Berth Number */}
-        <div className="my-0.5 flex items-center justify-center">
-          <span className="font-mono text-base font-black tracking-tight">
-            #{seat.seatNumber}
-          </span>
-        </div>
-
-        {/* Berth Full Type Name */}
-        <span
-          className={[
-            'text-[9px] uppercase font-bold tracking-tight mt-0.5 px-1.5 py-0.2 rounded w-full truncate text-center',
-            isSelected
-              ? 'bg-navy-950/60 text-teal-300'
-              : isAvailable
-                ? 'bg-teal-50 text-teal-700'
-                : isOnHold
-                  ? 'bg-amber-100 text-amber-800'
-                  : 'bg-slate-200 text-slate-500',
-          ].join(' ')}
-        >
-          {seat.seatType}
-        </span>
-      </button>
+        {view === 'list' ? (
+          <>
+            <span className="min-w-0">
+              <span className="block font-mono font-semibold">
+                Coach {seat.coachNumber} · Seat #{seat.seatNumber}
+              </span>
+              <span className={isSelected ? 'mt-0.5 block text-xs text-ink-inverse/80' : 'mt-0.5 block text-xs text-ink-muted'}>
+                {seat.seatType}
+              </span>
+            </span>
+            <span className={[
+              'shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold',
+              isSelected
+                ? 'bg-ink-inverse/15 text-ink-inverse'
+                : isAvailable
+                  ? 'bg-status-success-bg text-status-success-text border border-status-success-border/40'
+                  : isOnHold
+                    ? 'bg-status-warning-bg text-status-warning-text border border-status-warning-border/40'
+                    : 'bg-surface-muted text-ink-muted border border-surface-border',
+            ].join(' ')}>
+              {statusLabel}
+            </span>
+          </>
+        ) : (
+          <>
+            <div className="mb-1 flex w-full items-center justify-between text-xs">
+              <span className={isSelected ? 'font-bold text-ink-inverse/80' : 'font-mono text-ink-muted'}>
+                {seat.coachNumber}
+              </span>
+              <span className={[
+                'rounded px-1.5 py-1 text-xs font-extrabold uppercase tracking-wider',
+                isSelected
+                  ? 'bg-ink-inverse/15 text-ink-inverse'
+                  : isAvailable
+                    ? 'bg-cobalt-50 text-cobalt-600'
+                    : 'bg-surface-muted text-ink-muted',
+              ].join(' ')}>
+                {getBerthShort(seat.seatType)}
+              </span>
+            </div>
+            <span className="my-0.5 flex items-center justify-center font-mono text-base font-bold tracking-tight">
+              #{seat.seatNumber}
+            </span>
+            <span className={[
+              'mt-0.5 w-full truncate rounded px-1.5 py-1 text-center text-xs font-bold uppercase tracking-tight',
+              isSelected
+                ? 'bg-ink-inverse/15 text-ink-inverse'
+                : isAvailable
+                  ? 'bg-cobalt-50 text-cobalt-600'
+                  : isOnHold
+                    ? 'bg-status-warning-bg text-status-warning-text'
+                    : 'bg-surface-muted text-ink-muted',
+            ].join(' ')}>
+              {seat.seatType}
+            </span>
+            <span className="text-[10px] font-medium leading-none">
+              {statusLabel}
+            </span>
+          </>
+        )}
+      </motion.button>
     );
   }
 
@@ -998,11 +1050,11 @@ export function SeatSelectionModal({
       aria-modal="true"
       aria-labelledby="modal-headline"
     >
-      <div className="relative w-full max-w-2xl h-[92vh] max-h-[850px] flex flex-col rounded-2xl bg-white shadow-2xl border border-surface-border overflow-hidden">
+      <div className="relative w-full max-w-3xl lg:max-w-4xl max-h-[90vh] flex flex-col rounded-2xl bg-surface-card shadow-2xl border border-surface-border overflow-hidden">
         {/* Header */}
-        <div className="flex-shrink-0 flex items-center justify-between border-b border-surface-border bg-surface-subtle/40 px-6 py-4">
+        <div className="flex-shrink-0 flex items-center justify-between border-b border-surface-border bg-surface-subtle/40 dark:bg-surface-subtle/20 px-6 py-4">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-navy-700 text-white">
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-cobalt-600 text-ink-inverse">
               <Train size={18} />
             </div>
             <div>
@@ -1042,18 +1094,18 @@ export function SeatSelectionModal({
         {/* Visual Step Indicator */}
         {journey && step !== 'confirmed' && (
           <div className="flex-shrink-0 flex items-center justify-between border-b border-surface-border bg-surface-subtle/20 px-6 py-2.5 text-xs font-semibold">
-            <div className={`flex items-center gap-1.5 ${step === 'select-seat' ? 'text-teal-700 font-bold' : 'text-ink-muted'}`}>
-              <span className={`flex h-5 w-5 items-center justify-center rounded-full text-2xs ${step === 'select-seat' ? 'bg-teal-700 text-white font-bold' : 'bg-surface-muted text-ink-muted'}`}>1</span>
+            <div className={`flex items-center gap-1.5 ${step === 'select-seat' ? 'text-cobalt-600 font-bold' : 'text-ink-muted'}`}>
+              <span className={`flex h-5 w-5 items-center justify-center rounded-full text-xs ${step === 'select-seat' ? 'bg-cobalt-600 text-ink-inverse font-bold' : 'bg-surface-muted text-ink-muted'}`}>1</span>
               <span>Class & Berths</span>
             </div>
             <div className="h-0.5 w-6 sm:w-12 bg-surface-border" />
-            <div className={`flex items-center gap-1.5 ${step === 'passengers' ? 'text-teal-700 font-bold' : 'text-ink-muted'}`}>
-              <span className={`flex h-5 w-5 items-center justify-center rounded-full text-2xs ${step === 'passengers' ? 'bg-teal-700 text-white font-bold' : 'bg-surface-muted text-ink-muted'}`}>2</span>
+            <div className={`flex items-center gap-1.5 ${step === 'passengers' ? 'text-cobalt-600 font-bold' : 'text-ink-muted'}`}>
+              <span className={`flex h-5 w-5 items-center justify-center rounded-full text-xs ${step === 'passengers' ? 'bg-cobalt-600 text-ink-inverse font-bold' : 'bg-surface-muted text-ink-muted'}`}>2</span>
               <span>Passenger Details</span>
             </div>
             <div className="h-0.5 w-6 sm:w-12 bg-surface-border" />
-            <div className={`flex items-center gap-1.5 ${step === 'payment' ? 'text-teal-700 font-bold' : 'text-ink-muted'}`}>
-              <span className={`flex h-5 w-5 items-center justify-center rounded-full text-2xs ${step === 'payment' ? 'bg-teal-700 text-white font-bold' : 'bg-surface-muted text-ink-muted'}`}>3</span>
+            <div className={`flex items-center gap-1.5 ${step === 'payment' ? 'text-cobalt-600 font-bold' : 'text-ink-muted'}`}>
+              <span className={`flex h-5 w-5 items-center justify-center rounded-full text-xs ${step === 'payment' ? 'bg-cobalt-600 text-ink-inverse font-bold' : 'bg-surface-muted text-ink-muted'}`}>3</span>
               <span>Review & Pay</span>
             </div>
           </div>
@@ -1062,22 +1114,22 @@ export function SeatSelectionModal({
         {/* Modal Body */}
         <div className="p-4 sm:p-6 overflow-y-auto flex-1">
           {error && (
-            <div className="mb-4 flex items-start gap-2.5 rounded-xl border border-status-danger-border bg-status-danger-bg p-3.5 text-sm text-status-danger-text">
+            <div role="alert" className="mb-4 flex items-start gap-2.5 rounded-xl border border-status-danger-border bg-status-danger-bg p-3.5 text-sm text-status-danger-text">
               <AlertCircle size={18} className="shrink-0 mt-0.5" />
               <div>{error}</div>
             </div>
           )}
 
           {restoredNotification && (
-            <div className="mb-4 flex items-center justify-between rounded-xl border border-teal-200 bg-teal-50 px-3.5 py-2.5 text-xs text-teal-800">
+            <div className="mb-4 flex items-center justify-between rounded-xl border border-status-info-border/40 bg-status-info-bg px-3.5 py-2.5 text-xs text-ink-primary">
               <span className="flex items-center gap-1.5 font-medium">
-                <CheckCircle2 size={16} className="text-teal-600 shrink-0" />
+                <CheckCircle2 size={16} className="text-cobalt-500 shrink-0" />
                 {restoredNotification}
               </span>
               <button
                 type="button"
                 onClick={() => setRestoredNotification(null)}
-                className="text-teal-600 hover:text-teal-800 font-bold ml-2 text-sm leading-none"
+                className="text-ink-secondary hover:text-ink-primary font-bold ml-2 text-sm leading-none"
                 aria-label="Dismiss restored notification"
               >
                 ×
@@ -1086,12 +1138,12 @@ export function SeatSelectionModal({
           )}
 
           {remainingSeconds !== null && remainingSeconds > 0 && step !== 'confirmed' && (
-            <div className="mb-4 flex items-center justify-between rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs text-amber-800">
+            <div className="mb-4 flex items-center justify-between rounded-xl border border-status-warning-border/40 bg-status-warning-bg px-3.5 py-2 text-xs text-status-warning-text">
               <span className="flex items-center gap-1.5">
-                <Clock size={14} className="text-amber-600" />
+                <Clock size={14} className="text-status-warning-text shrink-0" />
                 Seat hold active for this segment
               </span>
-              <span className="font-mono font-bold text-amber-900">
+              <span className="font-mono font-bold text-status-warning-text">
                 Expires in {formatTime(remainingSeconds)}
               </span>
             </div>
@@ -1099,31 +1151,20 @@ export function SeatSelectionModal({
 
           {loading ? (
             <div className="py-12 text-center">
-              <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-teal-600 border-t-transparent" />
+              <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-cobalt-500 border-t-transparent" />
               <p className="mt-3 text-sm text-ink-muted">Loading journey and seat availability…</p>
             </div>
           ) : !journey ? (
             <div className="py-8 text-center space-y-4">
-              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-amber-50 text-amber-600 border border-amber-200">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-status-warning-bg text-status-warning-text border border-status-warning-border">
                 <Train size={28} />
               </div>
               <div>
                 <h3 className="text-base font-bold text-ink-primary">
-                  Demo Booking Unavailable for this Train/Date
+                  Booking unavailable for this journey
                 </h3>
-                <p className="text-xs text-ink-muted max-w-md mx-auto mt-1 leading-relaxed">
+                <p className="text-sm text-ink-muted max-w-md mx-auto mt-1 leading-relaxed">
                   {error || `No scheduled journey run found for ${train.trainNumber} on ${travelDate}. Please choose another date.`}
-                </p>
-              </div>
-              <div className="mx-auto max-w-md rounded-xl border border-teal-200 bg-teal-50/60 p-3.5 text-left text-xs">
-                <div className="font-semibold text-teal-900 mb-1 flex items-center gap-1.5">
-                  <ShieldCheck size={14} className="text-teal-700" />
-                  Configured Production Demo Run
-                </div>
-                <p className="text-2xs text-teal-800 leading-normal">
-                  A complete 16-seat operational inventory run is actively provisioned for:
-                  <br />
-                  <span className="font-bold text-navy-800">Train 12301</span> • <strong>HWH → NDLS</strong> • <strong>1 December 2026</strong> (Coaches S1, B1, A1).
                 </p>
               </div>
               <div className="pt-2">
@@ -1137,22 +1178,22 @@ export function SeatSelectionModal({
               {/* Journey Details Bar */}
               <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-surface-border bg-surface-base p-3.5 text-xs text-ink-secondary">
                 <span className="flex items-center gap-1.5">
-                  <Calendar size={14} className="text-teal-600" />
+                  <Calendar size={14} className="text-cobalt-500" />
                   Date: <strong className="text-ink-primary">{travelDate}</strong>
                 </span>
                 <span className="flex items-center gap-1.5">
-                  <Clock size={14} className="text-teal-600" />
+                  <Clock size={14} className="text-cobalt-500" />
                   Departure: <strong className="text-ink-primary">{train.fromDepartureTime ?? 'Scheduled'}</strong>
                 </span>
                 {distanceKm && (
                   <span className="flex items-center gap-1.5">
-                    <MapPin size={14} className="text-teal-600" />
+                    <MapPin size={14} className="text-cobalt-500" />
                     Distance: <strong className="text-ink-primary font-mono">{distanceKm} km</strong>
                   </span>
                 )}
                 {singleFare !== null && (
                   <span className="flex items-center gap-1.5">
-                    <ShieldCheck size={14} className="text-teal-600" />
+                    <ShieldCheck size={14} className="text-cobalt-500" />
                     Fare: <strong className="text-ink-primary font-mono text-sm">₹{singleFare.toFixed(2)}</strong> / berth
                   </span>
                 )}
@@ -1170,7 +1211,7 @@ export function SeatSelectionModal({
                       const hasAvailable = cls.availableSeats > 0;
 
                       return (
-                        <button
+                        <motion.button
                           key={cls.classCode}
                           type="button"
                           onClick={() => {
@@ -1182,172 +1223,143 @@ export function SeatSelectionModal({
                               prev.filter((s) => s.coachType === cls.classCode),
                             );
                           }}
+                          whileHover={hasAvailable ? { scale: 1.02, transition: hoverSpring } : undefined}
+                          whileTap={hasAvailable ? { scale: 0.98, transition: microSpring } : undefined}
                           className={[
-                            'flex flex-col items-start p-3 rounded-xl border text-left transition-interact cursor-pointer',
+                            'flex flex-col items-start p-3 rounded-xl border text-left cursor-pointer',
                             isSelected
-                              ? 'border-navy-700 bg-navy-50/70 ring-2 ring-navy-700/20 shadow-sm'
+                              ? 'border-cobalt-500 bg-cobalt-50/70 ring-2 ring-cobalt-500/20 shadow-sm'
                               : hasAvailable
-                                ? 'border-surface-border bg-white hover:border-slate-300 hover:bg-slate-50/50'
+                                ? 'border-surface-border bg-surface-card hover:border-surface-subtle hover:bg-surface-muted/50'
                                 : 'border-surface-border bg-surface-muted/40 opacity-60 cursor-not-allowed',
                           ].join(' ')}
                         >
                           <div className="flex w-full items-center justify-between">
-                            <span className="font-bold text-xs text-navy-800">{cls.className}</span>
-                            <span className="font-mono text-2xs font-semibold px-1.5 py-0.5 rounded bg-surface-subtle text-ink-secondary">
+                            <span className="font-bold text-xs text-ink-primary">{cls.className}</span>
+                            <span className="font-mono text-xs font-semibold px-1.5 py-0.5 rounded bg-surface-subtle text-ink-secondary">
                               {cls.classCode}
                             </span>
                           </div>
-                          <div className="mt-1.5 flex w-full items-center justify-between text-2xs">
+                          <div className="mt-1.5 flex w-full flex-col items-start gap-1 text-xs">
                             <span
                               className={
                                 hasAvailable
-                                  ? 'text-teal-700 font-semibold'
+                                  ? 'text-cobalt-600 font-semibold'
                                   : 'text-ink-muted font-normal'
                               }
                             >
                               {hasAvailable ? `${cls.availableSeats} available` : 'Sold out'}
                             </span>
                             <span className="font-mono font-bold text-ink-primary">
-                              ₹{cls.baseFare.toFixed(0)}
+                              {cls.baseFare > 0
+                                ? `₹${cls.baseFare.toFixed(0)}`
+                                : authState.status === 'authenticated'
+                                  ? 'Fare unavailable'
+                                  : 'Sign in to view fare'}
                             </span>
                           </div>
-                        </button>
+                        </motion.button>
                       );
                     })}
                   </div>
                 </div>
               )}
 
+              {authState.status !== 'authenticated' && classes.length > 0 && (
+                <p className="mb-4 text-sm text-ink-muted">
+                  Sign in to view fare details and continue booking.
+                </p>
+              )}
+              {fareQuoteError && authState.status === 'authenticated' && (
+                <p role="alert" className="mb-4 rounded-lg border border-status-danger-border bg-status-danger-bg p-3 text-sm text-status-danger-text">
+                  {fareQuoteError}
+                </p>
+              )}
+              {classAvailabilityNotice && (
+                <p role="status" className="mb-4 text-sm text-ink-muted">
+                  {classAvailabilityNotice}
+                </p>
+              )}
+
               {/* Dynamic Server Fare Breakdown Card */}
               {fareQuote && (
-                <div className="mb-4 rounded-xl border border-teal-200/80 bg-teal-50/40 p-3 text-2xs text-teal-900">
+                <div className="mb-4 rounded-xl border border-cobalt-200/80 bg-cobalt-50/40 p-3 text-xs text-cobalt-800">
                   <div className="flex items-center justify-between font-semibold mb-1">
-                    <span className="flex items-center gap-1 text-teal-800">
+                    <span className="flex items-center gap-1 text-cobalt-700">
                       <Receipt size={13} />
-                      Railora Demo Fare Quote ({fareQuote.travelClass} • {fareQuote.distanceKm} km
+                      Demo fare estimate ({fareQuote.travelClass} • {fareQuote.distanceKm} km
                       {fareQuote.distanceSource === 'ESTIMATED_RUN_DURATION' ? ' · Estimated' : ''}):
                     </span>
-                    <span className="font-mono text-xs text-teal-900 font-bold">
+                    <span className="font-mono text-xs text-cobalt-800 font-bold">
                       ₹{(fareQuote.perPassengerFare.total).toFixed(2)} / passenger
                     </span>
                   </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 border-t border-teal-200/50 text-ink-secondary">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 border-t border-cobalt-200/50 text-ink-secondary">
                     <div>Base: <span className="font-mono font-semibold text-ink-primary">₹{fareQuote.perPassengerFare.baseFare.toFixed(2)}</span></div>
                     <div>Reservation: <span className="font-mono font-semibold text-ink-primary">₹{fareQuote.perPassengerFare.reservationCharge.toFixed(2)}</span></div>
                     <div>Superfast: <span className="font-mono font-semibold text-ink-primary">₹{fareQuote.perPassengerFare.superfastCharge.toFixed(2)}</span></div>
                     <div>GST: <span className="font-mono font-semibold text-ink-primary">₹{(fareQuote.perPassengerFare.tax ?? fareQuote.perPassengerFare.gstAmount ?? 0).toFixed(2)}</span></div>
                   </div>
-                  <p className="mt-1.5 pt-1 border-t border-teal-200/30 text-3xs text-ink-muted">
-                    Simulated fare calculated by Railora Demo Engine for demonstration purposes. Not an official Indian Railways fare.
+                  <p className="mt-1.5 pt-1 border-t border-cobalt-200/30 text-xs text-ink-muted">
+                    This is a demo estimate, not an official railway fare.
                   </p>
                 </div>
               )}
 
-              {/* Train Formation & Coach Rake Selector */}
+              {/* Coach selection uses only coach records returned by inventory. */}
               {currentClass && currentClass.coaches.length > 0 && (
-                <div className="mb-5 space-y-2">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-bold text-ink-primary flex items-center gap-1.5">
-                      <Train size={14} className="text-teal-600" />
-                      Train Formation & Coach Rake:
-                    </span>
-                    <span className="text-2xs text-ink-muted">
-                      Select a coach to view compartment berths
-                    </span>
+                <div className="mb-5 space-y-3">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <h3 className="flex items-center gap-2 text-sm font-semibold text-ink-primary">
+                      <Train size={15} className="text-cobalt-600" aria-hidden="true" />
+                      Coaches with inventory
+                    </h3>
+                    <span className="text-xs text-ink-muted">Choose a coach to view its seats</span>
                   </div>
 
-                  {/* Horizontal Visual Train Track & Couplers */}
-                  <div className="relative rounded-2xl border border-slate-200/90 bg-gradient-to-r from-slate-100 via-slate-50 to-slate-100 p-3.5 overflow-x-auto shadow-inner">
-                    {/* Metallic Railway Track Lines */}
-                    <div className="absolute bottom-3 left-0 right-0 h-[3px] bg-slate-300 border-b border-t border-slate-400" />
-
-                    <div className="flex items-center gap-2.5 relative z-10 pb-2">
-                      {/* High-Speed WAP-7 / Shinkansen Engine Locomotive */}
-                      <div className="flex-shrink-0 flex flex-col items-center select-none" title="WAP-7 High Speed Locomotive">
-                        <div className="h-14 w-16 rounded-l-2xl rounded-r-md bg-gradient-to-r from-navy-900 via-slate-800 to-navy-700 text-white border border-navy-800 shadow-sm flex flex-col items-center justify-center p-1 relative">
-                          {/* Locomotive Headlight Glow */}
-                          <div className="absolute -left-1 top-4 h-2 w-2 rounded-full bg-amber-400 shadow-[0_0_8px_#fbbf24] animate-pulse" />
-                          <span className="text-[8px] font-black uppercase tracking-widest text-teal-300">WAP-7</span>
-                          <Train size={16} className="text-white my-0.5" />
-                          <span className="text-[7px] font-mono text-slate-300 font-bold">ENGINE</span>
-                        </div>
-                        {/* Loco Wheel Bogie */}
-                        <div className="flex gap-2.5 mt-1">
-                          <div className="h-2 w-2 rounded-full bg-slate-800 border border-slate-500" />
-                          <div className="h-2 w-2 rounded-full bg-slate-800 border border-slate-500" />
-                        </div>
-                      </div>
-
-                      {/* Coupler Connector */}
-                      <div className="w-2.5 h-1 bg-slate-500 rounded-full flex-shrink-0 shadow-xs" />
-
-                      {/* Coach Cars List */}
-                      {currentClass.coaches.map((coach, cIdx) => {
-                        const isCoachSelected = selectedCoachNumber === coach.coachNumber;
-                        return (
-                          <div key={coach.coachNumber} className="flex items-center gap-2 flex-shrink-0">
-                            <button
-                              key={coach.coachNumber}
-                              type="button"
-                              onClick={() => {
-                                setSelectedCoachNumber(coach.coachNumber);
-                                setSelectedSeats((prev) =>
-                                  prev.filter((s) => s.coachNumber === coach.coachNumber),
-                                );
-                              }}
-                              className={[
-                                'group flex flex-col items-center rounded-xl p-2 border transition-all duration-200 cursor-pointer text-left min-w-[95px] relative',
-                                isCoachSelected
-                                  ? 'border-teal-500 bg-gradient-to-b from-teal-50/90 to-white shadow-md ring-2 ring-teal-500/30 -translate-y-1'
-                                  : 'border-slate-300 bg-white hover:border-teal-300 hover:bg-slate-50 shadow-2xs',
-                              ].join(' ')}
-                              aria-label={`Coach ${coach.coachNumber} (${coach.availableSeats} of ${coach.totalSeats} avail)`}
-                            >
-                              {/* Coach Car Header */}
-                              <div className="flex items-center justify-between w-full mb-1">
-                                <span className={[
-                                  'text-xs font-black tracking-tight font-mono px-1.5 py-0.5 rounded',
-                                  isCoachSelected
-                                    ? 'bg-teal-600 text-white shadow-2xs'
-                                    : 'bg-slate-100 text-navy-800 group-hover:bg-teal-50 group-hover:text-teal-700',
-                                ].join(' ')}>
-                                  Coach {coach.coachNumber}
-                                </span>
-                                <span className="text-[10px] font-bold text-slate-500 font-mono">
-                                  {coach.coachType}
-                                </span>
-                              </div>
-
-                              {/* Miniature Coach Windows */}
-                              <div className="flex items-center justify-center gap-1 w-full my-1">
-                                <div className={['h-2 w-3 rounded-xs border', isCoachSelected ? 'bg-teal-200/70 border-teal-400' : 'bg-slate-200 border-slate-300'].join(' ')} />
-                                <div className={['h-2 w-3 rounded-xs border', isCoachSelected ? 'bg-teal-200/70 border-teal-400' : 'bg-slate-200 border-slate-300'].join(' ')} />
-                                <div className={['h-2 w-3 rounded-xs border', isCoachSelected ? 'bg-teal-200/70 border-teal-400' : 'bg-slate-200 border-slate-300'].join(' ')} />
-                              </div>
-
-                              {/* Seat Availability Metric */}
-                              <span className={[
-                                'text-[9px] font-semibold truncate w-full text-center',
-                                isCoachSelected ? 'text-teal-800 font-bold' : 'text-slate-500',
-                              ].join(' ')}>
-                                {coach.availableSeats} of {coach.totalSeats} avail
-                              </span>
-
-                              {/* Wheels / Bogie Truck */}
-                              <div className="flex justify-between w-4/5 mt-1 -mb-1">
-                                <div className="h-1.5 w-1.5 rounded-full bg-slate-700 border border-slate-500" />
-                                <div className="h-1.5 w-1.5 rounded-full bg-slate-700 border border-slate-500" />
-                              </div>
-                            </button>
-
-                            {/* Coupler between coaches */}
-                            {cIdx < currentClass.coaches.length - 1 && (
-                              <div className="w-2.5 h-1 bg-slate-400 rounded-full flex-shrink-0" />
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
+                  <div
+                    role="group"
+                    aria-label="Coaches with inventory"
+                    className="flex gap-2 overflow-x-auto rounded-xl border border-surface-border bg-surface-subtle/40 p-2"
+                  >
+                    {currentClass.coaches.map((coach) => {
+                      const isCoachSelected = selectedCoachNumber === coach.coachNumber;
+                      return (
+                        <motion.button
+                          key={coach.coachNumber}
+                          type="button"
+                          onClick={() => {
+                            setSelectedCoachNumber(coach.coachNumber);
+                            setSelectedSeats((prev) =>
+                              prev.filter((s) => s.coachNumber === coach.coachNumber),
+                            );
+                          }}
+                          whileHover={{ y: -1, transition: hoverSpring }}
+                          whileTap={{ scale: 0.98, transition: microSpring }}
+                          animate={{ y: 0, transition: seatSpring }}
+                          className={[
+                            'flex min-w-36 shrink-0 flex-col items-start gap-1 rounded-lg border px-3 py-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cobalt-500 focus-visible:ring-offset-2',
+                            isCoachSelected
+                              ? 'border-cobalt-500 bg-cobalt-50 shadow-e1'
+                              : 'border-surface-border bg-surface-card hover:border-surface-subtle hover:bg-surface-muted/50',
+                          ].join(' ')}
+                          aria-label={`Coach ${coach.coachNumber}, ${coach.coachType}, ${coach.availableSeats} of ${coach.totalSeats} seats available`}
+                          aria-pressed={isCoachSelected}
+                        >
+                          <span className="flex w-full items-center justify-between gap-2">
+                            <span className="font-mono text-sm font-semibold text-ink-primary">
+                              {coach.coachNumber}
+                            </span>
+                            <span className="rounded bg-surface-subtle px-1.5 py-0.5 font-mono text-xs text-ink-secondary">
+                              {coach.coachType}
+                            </span>
+                          </span>
+                          <span className="text-xs text-ink-secondary">
+                            {coach.availableSeats} of {coach.totalSeats} available
+                          </span>
+                        </motion.button>
+                      );
+                    })}
                   </div>
                 </div>
               )}
@@ -1355,20 +1367,54 @@ export function SeatSelectionModal({
               {/* Seat Legend */}
               <div className="mb-4 flex items-center justify-center gap-4 text-xs text-ink-secondary">
                 <span className="flex items-center gap-1.5">
-                  <span className="h-3 w-3 rounded-sm border border-teal-500 bg-teal-50" /> Available
+                  <span className="h-3 w-3 rounded-sm border border-cobalt-500 bg-cobalt-50" /> Available
                 </span>
                 <span className="flex items-center gap-1.5">
-                  <span className="h-3 w-3 rounded-sm border border-amber-400 bg-amber-50" /> On Hold
+                  <span className="h-3 w-3 rounded-sm border border-status-warning-border bg-status-warning-bg" /> On Hold
                 </span>
                 <span className="flex items-center gap-1.5">
-                  <span className="h-3 w-3 rounded-sm border border-slate-300 bg-slate-200" /> Booked
+                  <span className="h-3 w-3 rounded-sm border border-surface-border bg-surface-muted" /> Booked
                 </span>
                 <span className="flex items-center gap-1.5">
-                  <span className="h-3 w-3 rounded-sm border border-navy-700 bg-navy-700" /> Selected
+                  <span className="h-3 w-3 rounded-sm border border-cobalt-600 bg-cobalt-600" /> Selected
                 </span>
               </div>
 
-              {/* Seat Layout (Partitioned into Main and Side Berths) */}
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-sm font-semibold text-ink-primary">
+                    Seat inventory{selectedCoachNumber ? ` · Coach ${selectedCoachNumber}` : ''}
+                  </h3>
+                  <p className="mt-1 max-w-xl text-xs leading-relaxed text-ink-muted">
+                    Berths are grouped by the types returned by inventory. Exact physical positions are not provided.
+                  </p>
+                </div>
+                <div role="group" aria-label="Seat display format" className="inline-flex rounded-lg border border-surface-border bg-surface-muted p-1">
+                  <button
+                    type="button"
+                    aria-pressed={seatView === 'schematic'}
+                    onClick={() => setSeatView('schematic')}
+                    className={[
+                      'min-h-9 rounded-md px-3 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cobalt-500 transition-colors',
+                      seatView === 'schematic' ? 'bg-surface-card text-ink-primary shadow-e1' : 'text-ink-secondary hover:bg-surface-card/70 hover:text-ink-primary',
+                    ].join(' ')}
+                  >
+                    Schematic
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={seatView === 'list'}
+                    onClick={() => setSeatView('list')}
+                    className={[
+                      'min-h-9 rounded-md px-3 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cobalt-500 transition-colors',
+                      seatView === 'list' ? 'bg-surface-card text-ink-primary shadow-e1' : 'text-ink-secondary hover:bg-surface-card/70 hover:text-ink-primary',
+                    ].join(' ')}
+                  >
+                    List view
+                  </button>
+                </div>
+              </div>
+
               {displayedSeats.length === 0 ? (
                 <div className="py-8 text-center text-sm text-ink-muted">
                   No seats configured for this coach and class.
@@ -1382,50 +1428,56 @@ export function SeatSelectionModal({
                 );
 
                 return (
-                  <div className="max-h-64 overflow-y-auto rounded-xl border border-surface-border p-4 bg-slate-50/50">
-                    {sideBerths.length > 0 ? (
-                      <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-                        {/* Main Cabin Berths (LOWER, MIDDLE, UPPER) */}
-                        <div className="sm:col-span-8 border-b sm:border-b-0 sm:border-r border-surface-border pb-3 sm:pb-0 sm:pr-3">
-                          <div className="text-2xs font-bold text-ink-muted uppercase tracking-wider mb-2 flex items-center justify-between">
-                            <span>Cabin Berths (Main)</span>
-                            <span className="font-mono text-2xs text-teal-700">
-                              {mainBerths.filter((s) => s.status === 'AVAILABLE').length} of {mainBerths.length} available
-                            </span>
+                  seatView === 'list' ? (
+                    <ul
+                      aria-label={`Seat inventory list for coach ${selectedCoachNumber ?? 'selected'}`}
+                      className="space-y-2 rounded-xl border border-surface-border bg-surface-subtle/30 p-3 sm:p-4"
+                    >
+                      {displayedSeats.map((seat) => (
+                        <li key={seat.seatId}>{renderSeatButton(seat, 'list')}</li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <div
+                      role="group"
+                      aria-label={`Schematic berth inventory for coach ${selectedCoachNumber ?? 'selected'}`}
+                      className="rounded-xl border border-surface-border bg-surface-subtle/30 p-3 sm:p-5"
+                    >
+                      {sideBerths.length > 0 ? (
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
+                          <div className="border-b border-surface-border pb-3 sm:col-span-8 sm:border-b-0 sm:border-r sm:pb-0 sm:pr-3">
+                            <div className="mb-2 flex items-center justify-between gap-2 text-xs font-semibold text-ink-muted">
+                              <span>Main berths</span>
+                              <span className="font-mono text-cobalt-600">
+                                {mainBerths.filter((s) => s.status === 'AVAILABLE').length} of {mainBerths.length} available
+                              </span>
+                            </div>
+                            <div className="grid grid-cols-3 gap-2">
+                              {mainBerths.map((seat) => renderSeatButton(seat))}
+                            </div>
                           </div>
-                          <div className="grid grid-cols-3 gap-2">
-                            {mainBerths.map((seat) => renderSeatButton(seat))}
+                          <div className="hidden items-center justify-center sm:col-span-1 sm:flex">
+                            <div className="h-full border-l border-dashed border-surface-border" aria-hidden="true" />
+                          </div>
+                          <div className="sm:col-span-3">
+                            <div className="mb-2 flex items-center justify-between gap-2 text-xs font-semibold text-ink-muted">
+                              <span>Side berths</span>
+                              <span className="font-mono text-cobalt-600">
+                                {sideBerths.filter((s) => s.status === 'AVAILABLE').length} of {sideBerths.length} available
+                              </span>
+                            </div>
+                            <div className="grid grid-cols-2 gap-2 sm:grid-cols-1">
+                              {sideBerths.map((seat) => renderSeatButton(seat))}
+                            </div>
                           </div>
                         </div>
-
-                        {/* Gangway / Aisle Indicator */}
-                        <div className="hidden sm:flex sm:col-span-1 items-center justify-center">
-                          <div className="h-full border-l border-dashed border-slate-300 flex items-center justify-center">
-                            <span className="transform -rotate-90 text-[10px] uppercase font-bold tracking-widest text-slate-400 select-none">
-                              Aisle
-                            </span>
-                          </div>
+                      ) : (
+                        <div className="grid grid-cols-3 gap-2 sm:grid-cols-6 sm:gap-2.5">
+                          {displayedSeats.map((seat) => renderSeatButton(seat))}
                         </div>
-
-                        {/* Side Berths (SIDE LOWER, SIDE UPPER) */}
-                        <div className="sm:col-span-3">
-                          <div className="text-2xs font-bold text-ink-muted uppercase tracking-wider mb-2 flex items-center justify-between">
-                            <span>Side Berths</span>
-                            <span className="font-mono text-2xs text-teal-700">
-                              {sideBerths.filter((s) => s.status === 'AVAILABLE').length} of {sideBerths.length} available
-                            </span>
-                          </div>
-                          <div className="grid grid-cols-2 sm:grid-cols-1 gap-2">
-                            {sideBerths.map((seat) => renderSeatButton(seat))}
-                          </div>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="grid grid-cols-4 sm:grid-cols-6 gap-2.5">
-                        {displayedSeats.map((seat) => renderSeatButton(seat))}
-                      </div>
-                    )}
-                  </div>
+                      )}
+                    </div>
+                  )
                 );
               })()}
 
@@ -1435,14 +1487,14 @@ export function SeatSelectionModal({
                   {selectedSeats.length > 0 ? (
                     <span className="text-ink-primary font-medium">
                       Selected ({selectedSeats.length}/6):{' '}
-                      <strong className="text-teal-700">
+                      <strong className="text-cobalt-600">
                         {selectedSeats.map((s) => `#${s.seatNumber}`).join(', ')}
                       </strong>{' '}
                       (Coach {selectedSeats[0]?.coachNumber})
                       {totalFare !== null && (
                         <>
                           {' '}• Total:{' '}
-                          <strong className="text-teal-700 font-mono">₹{totalFare.toFixed(2)}</strong>
+                          <strong className="text-cobalt-600 font-mono">₹{totalFare.toFixed(2)}</strong>
                         </>
                       )}
                     </span>
@@ -1520,7 +1572,7 @@ export function SeatSelectionModal({
               {/* Passenger Details Step Header */}
               <div className="mb-4 flex items-center justify-between rounded-xl border border-surface-border bg-surface-base p-3 text-xs text-ink-secondary">
                 <span className="flex items-center gap-1.5 font-semibold text-ink-primary">
-                  <Users size={15} className="text-teal-600" />
+                  <Users size={15} className="text-cobalt-500" />
                   {selectedSeats.length} {selectedSeats.length === 1 ? 'Passenger' : 'Passengers'}
                   {totalFare !== null ? ` • Total Fare: ₹${totalFare.toFixed(2)}` : ''}
                 </span>
@@ -1540,36 +1592,38 @@ export function SeatSelectionModal({
                       className="rounded-xl border border-surface-border bg-surface-subtle/30 p-4"
                     >
                       <div className="flex items-center justify-between border-b border-surface-border/50 pb-2 mb-3">
-                        <span className="text-xs font-bold text-navy-800 flex items-center gap-1.5">
-                          <User size={14} className="text-teal-600" />
+                        <span className="text-xs font-bold text-ink-primary flex items-center gap-1.5">
+                          <User size={14} className="text-cobalt-500" />
                           Passenger {index + 1}
                         </span>
-                        <span className="font-mono text-2xs font-semibold px-2 py-0.5 rounded bg-navy-50 text-navy-700 border border-navy-200">
+                        <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded bg-surface-muted text-ink-secondary border border-surface-border">
                           Coach {seat.coachNumber} • Seat #{seat.seatNumber} ({seat.seatType})
                         </span>
                       </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 text-xs">
                         <div className="sm:col-span-5">
-                          <label className="block text-ink-muted mb-1 font-medium">
+                          <label htmlFor={`passenger-${seat.seatId}-name`} className="block text-ink-muted mb-1 font-medium">
                             Full Name <span className="text-red-500">*</span>
                           </label>
                           <input
+                            id={`passenger-${seat.seatId}-name`}
                             type="text"
                             value={form.fullName}
                             onChange={(e) =>
                               handlePassengerChange(seat.seatId, 'fullName', e.target.value)
                             }
                             placeholder="e.g. Aarav Sharma"
-                            className="w-full rounded-lg border border-surface-border bg-white px-3 py-1.5 text-xs text-ink-primary focus:border-teal-500 focus:outline-none"
+                            className="w-full rounded-lg border border-surface-border bg-surface-card px-3 py-1.5 text-xs text-ink-primary focus:border-cobalt-500 focus:outline-none"
                           />
                         </div>
 
                         <div className="sm:col-span-2">
-                          <label className="block text-ink-muted mb-1 font-medium">
+                          <label htmlFor={`passenger-${seat.seatId}-age`} className="block text-ink-muted mb-1 font-medium">
                             Age <span className="text-red-500">*</span>
                           </label>
                           <input
+                            id={`passenger-${seat.seatId}-age`}
                             type="number"
                             min="1"
                             max="125"
@@ -1578,20 +1632,21 @@ export function SeatSelectionModal({
                               handlePassengerChange(seat.seatId, 'age', e.target.value)
                             }
                             placeholder="Age"
-                            className="w-full rounded-lg border border-surface-border bg-white px-3 py-1.5 text-xs text-ink-primary focus:border-teal-500 focus:outline-none"
+                            className="w-full rounded-lg border border-surface-border bg-surface-card px-3 py-1.5 text-xs text-ink-primary focus:border-cobalt-500 focus:outline-none"
                           />
                         </div>
 
                         <div className="sm:col-span-2">
-                          <label className="block text-ink-muted mb-1 font-medium">
+                          <label htmlFor={`passenger-${seat.seatId}-gender`} className="block text-ink-muted mb-1 font-medium">
                             Gender <span className="text-red-500">*</span>
                           </label>
                           <select
+                            id={`passenger-${seat.seatId}-gender`}
                             value={form.gender}
                             onChange={(e) =>
                               handlePassengerChange(seat.seatId, 'gender', e.target.value)
                             }
-                            className="w-full rounded-lg border border-surface-border bg-white px-2 py-1.5 text-xs text-ink-primary focus:border-teal-500 focus:outline-none"
+                            className="w-full rounded-lg border border-surface-border bg-surface-card px-2 py-1.5 text-xs text-ink-primary focus:border-cobalt-500 focus:outline-none"
                           >
                             <option value="MALE">Male</option>
                             <option value="FEMALE">Female</option>
@@ -1600,15 +1655,16 @@ export function SeatSelectionModal({
                         </div>
 
                         <div className="sm:col-span-3">
-                          <label className="block text-ink-muted mb-1 font-medium">
+                          <label htmlFor={`passenger-${seat.seatId}-berth`} className="block text-ink-muted mb-1 font-medium">
                             Berth Preference
                           </label>
                           <select
+                            id={`passenger-${seat.seatId}-berth`}
                             value={form.berthPreference}
                             onChange={(e) =>
                               handlePassengerChange(seat.seatId, 'berthPreference', e.target.value)
                             }
-                            className="w-full rounded-lg border border-surface-border bg-white px-2 py-1.5 text-xs text-ink-primary focus:border-teal-500 focus:outline-none"
+                            className="w-full rounded-lg border border-surface-border bg-surface-card px-2 py-1.5 text-xs text-ink-primary focus:border-cobalt-500 focus:outline-none"
                           >
                             <option value="NO_PREFERENCE">No preference</option>
                             <option value="LOWER">Lower</option>
@@ -1658,11 +1714,20 @@ export function SeatSelectionModal({
             </div>
           ) : step === 'payment' && booking ? (
             <div>
+              {actionLoading && (
+                <div className="mb-4 rounded-xl border border-cobalt-200 bg-cobalt-50/70 p-4">
+                  <ContinuousTrainLoader
+                    message="Authorizing payment and confirming seat allocation…"
+                    from={train.fromStationCode}
+                    to={train.toStationCode}
+                  />
+                </div>
+              )}
               {/* Review Booking */}
               <div className="rounded-xl border border-surface-border bg-surface-subtle/30 p-4 space-y-3 mb-5">
                 <div className="flex items-center justify-between border-b border-surface-border/60 pb-2">
                   <span className="text-xs text-ink-muted">Booking Reference</span>
-                  <span className="font-mono text-sm font-bold text-navy-700">{booking.bookingRef}</span>
+                  <span className="font-mono text-sm font-bold text-ink-primary">{booking.bookingRef}</span>
                 </div>
                 <div className="grid grid-cols-2 gap-3 text-xs">
                   <div>
@@ -1696,19 +1761,19 @@ export function SeatSelectionModal({
                 {/* Passenger Roster Table in Payment Review */}
                 {booking.passengers && booking.passengers.length > 0 && (
                   <div className="border-t border-surface-border/60 pt-2.5">
-                    <span className="text-2xs font-semibold text-ink-secondary block mb-1.5">
+                    <span className="text-xs font-semibold text-ink-secondary block mb-1.5">
                       Passenger Details ({booking.passengers.length}):
                     </span>
                     <div className="space-y-1.5">
                       {booking.passengers.map((p, idx) => (
                         <div
                           key={p.passengerId || idx}
-                          className="flex items-center justify-between text-2xs bg-white rounded-lg border border-surface-border px-2.5 py-1.5"
+                          className="flex items-center justify-between text-xs bg-surface-card rounded-lg border border-surface-border px-2.5 py-1.5"
                         >
                           <span className="font-semibold text-ink-primary">
                             {idx + 1}. {p.fullName} ({p.gender}, {p.age}y)
                           </span>
-                          <span className="font-mono text-teal-700 font-bold">
+                          <span className="font-mono text-cobalt-600 font-bold">
                             Coach {p.coachNumber || booking.coachNumber}, #{p.seatNumber}
                             {p.berthPreference ? ` (${p.berthPreference})` : ''}
                           </span>
@@ -1721,11 +1786,11 @@ export function SeatSelectionModal({
                 {/* Itemized Dynamic Fare Breakdown */}
                 {(booking.fareBreakdown || fareQuote) && (
                   <div className="border-t border-surface-border/60 pt-2.5">
-                    <span className="text-2xs font-semibold text-ink-secondary block mb-1.5 flex items-center gap-1">
-                      <Receipt size={13} className="text-teal-600" />
+                    <span className="text-xs font-semibold text-ink-secondary block mb-1.5 flex items-center gap-1">
+                      <Receipt size={13} className="text-cobalt-500" />
                       Railora Demo Fare Breakdown:
                     </span>
-                    <div className="rounded-lg bg-white border border-surface-border p-2.5 text-2xs space-y-1">
+                    <div className="rounded-lg bg-surface-card border border-surface-border p-2.5 text-xs space-y-1">
                       {(booking.distanceKm ?? fareQuote?.distanceKm) && (
                         <div className="flex justify-between text-ink-muted">
                           <span>Distance:</span>
@@ -1763,9 +1828,9 @@ export function SeatSelectionModal({
                   </div>
                 )}
 
-                <div className="flex items-center justify-between border-t border-surface-border/60 pt-2 text-sm font-bold text-navy-700">
+                <div className="flex items-center justify-between border-t border-surface-border/60 pt-2 text-sm font-bold text-ink-primary">
                   <span>Total Amount Due:</span>
-                  <span className="font-mono text-base text-teal-700">
+                  <span className="font-mono text-base text-cobalt-600">
                     {booking.amount != null ? `₹${booking.amount.toFixed(2)}` : (totalFare != null ? `₹${totalFare.toFixed(2)}` : 'Unavailable')}
                   </span>
                 </div>
@@ -1773,72 +1838,74 @@ export function SeatSelectionModal({
 
               {/* Payment Mode Selector / Gateway Box */}
               {isSimulatedPaymentEnabled() ? (
-                <div className="rounded-xl border border-teal-200 bg-teal-50/50 p-4 mb-4">
-                  <div className="flex items-center gap-2 text-sm font-semibold text-teal-900 mb-1">
-                    <CreditCard size={16} className="text-teal-700" />
+                <div className="rounded-xl border border-cobalt-200 bg-cobalt-50/50 p-4 mb-4">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-cobalt-800 mb-1">
+                    <CreditCard size={16} className="text-cobalt-600" />
                     <span>Demo Checkout (Simulated Gateway)</span>
                   </div>
-                  <p className="text-xs text-teal-700 leading-relaxed mb-3">
+                  <p className="text-xs text-cobalt-600 leading-relaxed mb-3">
                     Interactive payment simulation for demonstration. No real money or bank accounts will be charged.
                   </p>
                 </div>
               ) : (
-                <div className="rounded-xl border border-surface-border bg-white p-4 space-y-3">
+                <div className="rounded-xl border border-surface-border bg-surface-card p-4 space-y-3">
                   <div className="flex items-center justify-between border-b border-surface-border pb-2">
-                    <span className="text-xs font-bold text-navy-800 flex items-center gap-1.5">
-                      <CreditCard size={15} className="text-teal-600" />
+                    <span className="text-xs font-bold text-ink-primary flex items-center gap-1.5">
+                      <CreditCard size={15} className="text-cobalt-500" />
                       Select Payment Mode
-                    </span>
-                    <span className="flex items-center gap-1 text-2xs text-teal-700 font-medium">
-                      <ShieldCheck size={13} />
-                      256-Bit SSL Encrypted
                     </span>
                   </div>
 
-                  {/* Tabs */}
+                  {/* Tabs with Spring Motion */}
                   <div className="grid grid-cols-3 gap-2">
-                    <button
+                    <motion.button
                       type="button"
                       onClick={() => setPaymentMode('UPI')}
-                      className={`flex flex-col items-center justify-center p-2.5 rounded-xl border text-xs font-semibold transition-interact ${
+                      whileHover={{ scale: 1.02, transition: hoverSpring }}
+                      whileTap={{ scale: 0.96, transition: microSpring }}
+                      className={`flex flex-col items-center justify-center p-2.5 rounded-xl border text-xs font-semibold ${
                         paymentMode === 'UPI'
-                          ? 'border-teal-600 bg-teal-50/60 text-teal-900 shadow-xs'
+                          ? 'border-cobalt-500 bg-cobalt-50/60 text-cobalt-800 shadow-e1'
                           : 'border-surface-border hover:bg-surface-subtle text-ink-secondary'
                       }`}
                     >
-                      <Smartphone size={18} className="mb-1 text-teal-600" />
+                      <Smartphone size={18} className="mb-1 text-cobalt-500" />
                       <span>UPI / QR</span>
-                    </button>
-                    <button
+                    </motion.button>
+                    <motion.button
                       type="button"
                       onClick={() => setPaymentMode('CARD')}
-                      className={`flex flex-col items-center justify-center p-2.5 rounded-xl border text-xs font-semibold transition-interact ${
+                      whileHover={{ scale: 1.02, transition: hoverSpring }}
+                      whileTap={{ scale: 0.96, transition: microSpring }}
+                      className={`flex flex-col items-center justify-center p-2.5 rounded-xl border text-xs font-semibold ${
                         paymentMode === 'CARD'
-                          ? 'border-teal-600 bg-teal-50/60 text-teal-900 shadow-xs'
+                          ? 'border-cobalt-500 bg-cobalt-50/60 text-cobalt-800 shadow-e1'
                           : 'border-surface-border hover:bg-surface-subtle text-ink-secondary'
                       }`}
                     >
-                      <CreditCard size={18} className="mb-1 text-teal-600" />
+                      <CreditCard size={18} className="mb-1 text-cobalt-500" />
                       <span>Credit / Debit</span>
-                    </button>
-                    <button
+                    </motion.button>
+                    <motion.button
                       type="button"
                       onClick={() => setPaymentMode('NETBANKING')}
-                      className={`flex flex-col items-center justify-center p-2.5 rounded-xl border text-xs font-semibold transition-interact ${
+                      whileHover={{ scale: 1.02, transition: hoverSpring }}
+                      whileTap={{ scale: 0.96, transition: microSpring }}
+                      className={`flex flex-col items-center justify-center p-2.5 rounded-xl border text-xs font-semibold ${
                         paymentMode === 'NETBANKING'
-                          ? 'border-teal-600 bg-teal-50/60 text-teal-900 shadow-xs'
+                          ? 'border-cobalt-500 bg-cobalt-50/60 text-cobalt-800 shadow-e1'
                           : 'border-surface-border hover:bg-surface-subtle text-ink-secondary'
                       }`}
                     >
-                      <Building2 size={18} className="mb-1 text-teal-600" />
+                      <Building2 size={18} className="mb-1 text-cobalt-500" />
                       <span>Net Banking</span>
-                    </button>
+                    </motion.button>
                   </div>
 
                   {/* Tab Content */}
                   {paymentMode === 'UPI' && (
                     <div className="rounded-lg bg-surface-subtle/50 p-3 space-y-2 text-xs">
-                      <label className="block text-2xs font-semibold text-ink-secondary">
+                      <label className="block text-xs font-semibold text-ink-secondary">
                         Enter UPI ID / VPA (Google Pay, PhonePe, Paytm, BHIM)
                       </label>
                       <div className="flex gap-2">
@@ -1847,13 +1914,13 @@ export function SeatSelectionModal({
                           value={upiId}
                           onChange={(e) => setUpiId(e.target.value)}
                           placeholder="e.g. yourname@okhdfcbank"
-                          className="flex-1 rounded-lg border border-surface-border bg-white px-3 py-2 text-xs text-ink-primary font-mono focus:border-teal-500 focus:outline-none"
+                          className="flex-1 rounded-lg border border-surface-border bg-surface-card px-3 py-2 text-xs text-ink-primary font-mono focus:border-cobalt-500 focus:outline-none"
                         />
-                        <span className="flex items-center text-2xs text-teal-700 font-semibold px-2 bg-teal-50 rounded-lg border border-teal-200">
+                        <span className="flex items-center text-xs text-cobalt-600 font-semibold px-2 bg-cobalt-50 rounded-lg border border-cobalt-200">
                           Verified
                         </span>
                       </div>
-                      <p className="text-3xs text-ink-muted">
+                      <p className="text-xs text-ink-muted">
                         A payment request will be authorized instantly to confirm your reservation.
                       </p>
                     </div>
@@ -1862,39 +1929,42 @@ export function SeatSelectionModal({
                   {paymentMode === 'CARD' && (
                     <div className="rounded-lg bg-surface-subtle/50 p-3 space-y-2 text-xs">
                       <div>
-                        <label className="block text-2xs font-semibold text-ink-secondary mb-1">
+                        <label htmlFor="card-number-input" className="block text-xs font-semibold text-ink-secondary mb-1">
                           Card Number
                         </label>
                         <input
+                          id="card-number-input"
                           type="text"
                           value={cardNumber}
                           onChange={(e) => setCardNumber(e.target.value)}
-                          className="w-full rounded-lg border border-surface-border bg-white px-3 py-2 text-xs font-mono text-ink-primary focus:border-teal-500 focus:outline-none"
+                          className="w-full rounded-lg border border-surface-border bg-surface-card px-3 py-2 text-xs font-mono text-ink-primary focus:border-cobalt-500 focus:outline-none"
                           placeholder="•••• •••• •••• ••••"
                         />
                       </div>
                       <div className="grid grid-cols-2 gap-2">
                         <div>
-                          <label className="block text-2xs font-semibold text-ink-secondary mb-1">
+                          <label htmlFor="card-expiry-input" className="block text-xs font-semibold text-ink-secondary mb-1">
                             Expiry (MM/YY)
                           </label>
                           <input
+                            id="card-expiry-input"
                             type="text"
                             value={cardExpiry}
                             onChange={(e) => setCardExpiry(e.target.value)}
-                            className="w-full rounded-lg border border-surface-border bg-white px-3 py-2 text-xs font-mono text-ink-primary focus:border-teal-500 focus:outline-none"
+                            className="w-full rounded-lg border border-surface-border bg-surface-card px-3 py-2 text-xs font-mono text-ink-primary focus:border-cobalt-500 focus:outline-none"
                           />
                         </div>
                         <div>
-                          <label className="block text-2xs font-semibold text-ink-secondary mb-1">
+                          <label htmlFor="card-cvv-input" className="block text-xs font-semibold text-ink-secondary mb-1">
                             CVV
                           </label>
                           <input
+                            id="card-cvv-input"
                             type="password"
                             value={cardCvv}
                             maxLength={4}
                             onChange={(e) => setCardCvv(e.target.value)}
-                            className="w-full rounded-lg border border-surface-border bg-white px-3 py-2 text-xs font-mono text-ink-primary focus:border-teal-500 focus:outline-none"
+                            className="w-full rounded-lg border border-surface-border bg-surface-card px-3 py-2 text-xs font-mono text-ink-primary focus:border-cobalt-500 focus:outline-none"
                           />
                         </div>
                       </div>
@@ -1903,7 +1973,7 @@ export function SeatSelectionModal({
 
                   {paymentMode === 'NETBANKING' && (
                     <div className="rounded-lg bg-surface-subtle/50 p-3 space-y-2 text-xs">
-                      <label className="block text-2xs font-semibold text-ink-secondary mb-1">
+                      <label className="block text-xs font-semibold text-ink-secondary mb-1">
                         Choose Your Bank
                       </label>
                       <div className="grid grid-cols-3 gap-2">
@@ -1914,8 +1984,8 @@ export function SeatSelectionModal({
                             onClick={() => setSelectedBank(bank)}
                             className={`px-3 py-2 rounded-lg text-xs font-bold border transition-interact text-center ${
                               selectedBank === bank
-                                ? 'bg-navy-800 text-white border-navy-800'
-                                : 'bg-white text-ink-primary border-surface-border hover:border-teal-500'
+                                ? 'bg-cobalt-600 text-ink-inverse border-cobalt-600 shadow-sm'
+                                : 'bg-surface-card text-ink-primary border-surface-border hover:border-cobalt-500 hover:bg-surface-muted/50'
                             }`}
                           >
                             {bank}
@@ -1936,7 +2006,7 @@ export function SeatSelectionModal({
                     checked={simulateFailure}
                     onChange={(e) => setSimulateFailure(e.target.checked)}
                     disabled={paymentAttemptPending}
-                    className="rounded border-surface-border text-teal-600 focus:ring-teal-500 h-3.5 w-3.5"
+                    className="rounded border-surface-border text-cobalt-500 focus:ring-cobalt-500 h-3.5 w-3.5"
                   />
                   <label htmlFor="simulate-failure-checkbox" className="cursor-pointer select-none">
                     Simulate gateway payment failure (test resilience and retry capability)
@@ -1989,55 +2059,64 @@ export function SeatSelectionModal({
               </div>
             </div>
           ) : step === 'confirmed' && payment ? (
-            <div className="text-center py-2 space-y-4">
-              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-teal-50 text-teal-600 shadow-sm border border-teal-200">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={modalSpring}
+              className="text-center py-2 space-y-4"
+            >
+              <motion.div
+                variants={confirmationBadgeVariants}
+                initial="initial"
+                animate="animate"
+                className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-status-success-bg text-status-success-text shadow-sm border border-status-success-border"
+              >
                 <CheckCircle2 size={32} />
-              </div>
+              </motion.div>
               <div>
-                <h3 className="text-xl font-bold text-ink-primary">Reservation Confirmed!</h3>
-                <p className="text-xs text-ink-muted mt-0.5">
-                  Your ticket has been booked successfully and berth allocations are confirmed.
+                <h3 className="text-xl font-bold text-ink-primary">Demo booking confirmed</h3>
+                <p className="text-sm text-ink-muted mt-1">
+                  Your demo booking was recorded. Review the booking details and reference below.
                 </p>
               </div>
 
-              {/* Luxury Railora / Bharat Railways Digital Boarding Pass */}
-              <div className="mx-auto max-w-lg rounded-2xl border border-teal-500/40 bg-gradient-to-b from-white via-slate-50/80 to-teal-50/40 p-5 text-left shadow-md relative overflow-hidden">
+              <div className="mx-auto max-w-lg rounded-card border border-surface-border bg-surface-card p-5 text-left shadow-e2 relative overflow-hidden">
                 {/* Boarding Pass Header Strip */}
-                <div className="flex items-center justify-between border-b border-teal-500/20 pb-3 mb-3">
+                <div className="flex items-center justify-between border-b border-cobalt-500/20 pb-3 mb-3">
                   <div className="flex items-center gap-2">
-                    <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-teal-600 text-white shadow-xs">
+                    <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-cobalt-500 text-ink-inverse shadow-e1">
                       <Train size={16} />
                     </div>
                     <div>
-                      <span className="text-[10px] font-black uppercase tracking-wider text-teal-900 block leading-tight">
-                        BHARAT RAILWAYS • ELECTRONIC TICKET
+                      <span className="text-xs font-black uppercase tracking-wider text-cobalt-800 block leading-tight">
+                        RAILORA DEMO BOOKING RECEIPT
                       </span>
-                      <span className="text-3xs font-semibold text-slate-500">
-                        IRCTC 2.0 Confirmed Electronic Reservation Slip
+                      <span className="text-sm font-medium text-ink-muted">
+                        Not an official railway ticket
                       </span>
                     </div>
                   </div>
 
-                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 border border-emerald-300 px-2.5 py-0.5 text-2xs font-extrabold text-emerald-800 shadow-2xs">
-                    <CheckCircle2 size={12} className="text-emerald-700" />
-                    CONFIRMED (CNF)
+                  <span className="inline-flex items-center gap-1 rounded-full bg-status-success-bg border border-status-success-border px-2.5 py-0.5 text-xs font-extrabold text-status-success-text shadow-e1">
+                    <CheckCircle2 size={12} className="text-status-success-text" />
+                    DEMO CONFIRMED
                   </span>
                 </div>
 
                 {/* PNR Highlight Block */}
-                <div className="rounded-xl border border-teal-200 bg-white p-3.5 mb-3.5 shadow-2xs">
+                <div className="rounded-xl border border-surface-border bg-surface-card p-3.5 mb-3.5 shadow-e1">
                   <div className="flex items-center justify-between">
-                    <span className="text-3xs font-black uppercase tracking-widest text-slate-400">
-                      10-DIGIT PNR NUMBER
+                    <span className="text-xs font-black uppercase tracking-widest text-ink-muted">
+                      Booking reference
                     </span>
-                    <span className="text-2xs text-teal-700 font-bold flex items-center gap-1">
-                      <Sparkles size={11} />
-                      Authoritative Allocation
+                    <span className="text-xs text-cobalt-600 font-bold flex items-center gap-1">
+                      <CheckCircle2 size={12} />
+                      Booking reference
                     </span>
                   </div>
 
                   <div className="flex items-center justify-between mt-1">
-                    <span className="font-mono text-2xl sm:text-3xl font-black text-navy-900 tracking-wider">
+                    <span className="font-mono text-2xl sm:text-3xl font-black text-ink-primary tracking-wider">
                       {booking?.pnr || payment.bookingRef}
                     </span>
                     <button
@@ -2049,7 +2128,7 @@ export function SeatSelectionModal({
                         setTimeout(() => setRestoredNotification(null), 3000);
                       }}
                       title="Copy PNR"
-                      className="rounded-lg border border-teal-200 bg-teal-50 px-2.5 py-1 text-xs font-bold text-teal-800 hover:bg-teal-100 transition-interact flex items-center gap-1.5 cursor-pointer shadow-2xs"
+                      className="rounded-lg border border-surface-border bg-surface-muted px-2.5 py-1 text-xs font-bold text-ink-secondary hover:bg-surface-subtle transition-interact flex items-center gap-1.5 cursor-pointer shadow-e1"
                     >
                       <Copy size={13} />
                       Copy PNR
@@ -2058,36 +2137,36 @@ export function SeatSelectionModal({
                 </div>
 
                 {/* Train Route & Timing Grid */}
-                <div className="grid grid-cols-2 gap-3 rounded-xl border border-slate-200 bg-white/70 p-3 text-xs mb-3.5">
+                <div className="grid grid-cols-2 gap-3 rounded-xl border border-surface-border bg-surface-muted/60 p-3 text-xs mb-3.5">
                   <div>
-                    <span className="text-slate-400 block text-3xs uppercase font-bold tracking-wider">Train</span>
-                    <p className="font-extrabold text-navy-900 text-xs mt-0.5">{train.trainNumber} - {train.trainName}</p>
-                    <span className="text-3xs font-semibold text-teal-700 font-mono">
+                    <span className="text-ink-muted block text-xs uppercase font-bold tracking-wider">Train</span>
+                    <p className="font-extrabold text-ink-primary text-xs mt-0.5">{train.trainNumber} - {train.trainName}</p>
+                    <span className="text-xs font-semibold text-cobalt-600 font-mono">
                       Class: {currentClass?.className ?? selectedClassCode ?? 'Standard'} ({currentClass?.classCode ?? booking?.coachNumber})
                     </span>
                   </div>
                   <div>
-                    <span className="text-slate-400 block text-3xs uppercase font-bold tracking-wider">Travel Date</span>
-                    <p className="font-extrabold text-navy-900 text-xs mt-0.5 flex items-center gap-1">
-                      <Calendar size={12} className="text-teal-600" />
+                    <span className="text-ink-muted block text-xs uppercase font-bold tracking-wider">Travel Date</span>
+                    <p className="font-extrabold text-ink-primary text-xs mt-0.5 flex items-center gap-1">
+                      <Calendar size={12} className="text-cobalt-500" />
                       {travelDate}
                     </p>
-                    <span className="text-3xs text-slate-500 font-mono block">
+                    <span className="text-xs text-ink-muted font-mono block">
                       <span>Txn: </span><span className="font-bold">{payment.transactionRef}</span>
                     </span>
-                    <span className="text-3xs text-teal-800 font-semibold block">
-                      <span>Payment Mode:</span> <span className="font-bold">{payment.paymentMethod === 'SIMULATED' ? 'SIMULATED (Demo)' : payment.paymentMethod}</span>
+                    <span className="text-xs text-cobalt-600 font-semibold block">
+                      <span>Payment mode:</span> <span className="font-bold">{payment.paymentMethod === 'SIMULATED' ? 'SIMULATED (Demo)' : payment.paymentMethod}</span>
                     </span>
                   </div>
-                  <div className="border-t border-slate-100 pt-2">
-                    <span className="text-slate-400 block text-3xs uppercase font-bold tracking-wider">Boarding From</span>
+                  <div className="border-t border-surface-border/50 pt-2">
+                    <span className="text-ink-muted block text-xs uppercase font-bold tracking-wider">Boarding From</span>
                     <p className="font-bold text-ink-primary text-xs mt-0.5">{train.fromStationName} ({train.fromStationCode})</p>
-                    <span className="text-3xs text-slate-500">Dept: {train.fromDepartureTime ?? 'Scheduled'}</span>
+                    <span className="text-xs text-ink-muted">Dept: {train.fromDepartureTime ?? 'Scheduled'}</span>
                   </div>
-                  <div className="border-t border-slate-100 pt-2">
-                    <span className="text-slate-400 block text-3xs uppercase font-bold tracking-wider">Alighting At</span>
+                  <div className="border-t border-surface-border/50 pt-2">
+                    <span className="text-ink-muted block text-xs uppercase font-bold tracking-wider">Alighting At</span>
                     <p className="font-bold text-ink-primary text-xs mt-0.5">{train.toStationName} ({train.toStationCode})</p>
-                    <span className="text-3xs text-slate-500">Arrv: {train.toArrivalTime ?? 'Scheduled'}</span>
+                    <span className="text-xs text-ink-muted">Arrv: {train.toArrivalTime ?? 'Scheduled'}</span>
                   </div>
                 </div>
 
@@ -2095,18 +2174,18 @@ export function SeatSelectionModal({
                 {booking?.passengers && booking.passengers.length > 0 && (
                   <div className="mb-3.5">
                     <div className="flex items-center justify-between mb-1.5">
-                      <span className="text-2xs font-extrabold text-navy-900 uppercase tracking-wider flex items-center gap-1">
-                        <Users size={12} className="text-teal-600" />
+                      <span className="text-xs font-extrabold text-ink-primary uppercase tracking-wider flex items-center gap-1">
+                        <Users size={12} className="text-cobalt-500" />
                         Confirmed Passengers & Berths:
                       </span>
-                      <span className="text-3xs font-bold text-teal-800">
+                      <span className="text-xs font-bold text-cobalt-600">
                         {booking.passengers.length} {booking.passengers.length === 1 ? 'Seat' : 'Seats'} Assigned
                       </span>
                     </div>
 
-                    <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xs">
-                      <table className="w-full text-left text-2xs">
-                        <thead className="bg-slate-50 text-slate-500 border-b border-slate-200 text-3xs font-bold uppercase tracking-wider">
+                    <div className="overflow-hidden rounded-xl border border-surface-border bg-surface-card shadow-e1">
+                      <table className="w-full text-left text-xs">
+                        <thead className="bg-surface-muted text-ink-muted border-b border-surface-border text-xs font-bold uppercase tracking-wider">
                           <tr>
                             <th className="py-2 px-3">#</th>
                             <th className="py-2 px-3">Passenger</th>
@@ -2116,22 +2195,22 @@ export function SeatSelectionModal({
                             <th className="py-2 px-3">Status</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-100">
+                        <tbody className="divide-y divide-surface-border">
                           {booking.passengers.map((p, idx) => (
-                            <tr key={p.passengerId || idx} className="hover:bg-teal-50/40">
-                              <td className="py-2 px-3 font-semibold text-slate-400">{idx + 1}</td>
-                              <td className="py-2 px-3 font-bold text-navy-900">{p.fullName}</td>
-                              <td className="py-2 px-3 text-slate-600">{p.age} / {p.gender}</td>
-                              <td className="py-2 px-3 font-mono font-black text-navy-800">
-                                <span className="bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200">
+                            <tr key={p.passengerId || idx} className="hover:bg-surface-muted/60">
+                              <td className="py-2 px-3 font-semibold text-ink-muted">{idx + 1}</td>
+                              <td className="py-2 px-3 font-bold text-ink-primary">{p.fullName}</td>
+                              <td className="py-2 px-3 text-ink-secondary">{p.age} / {p.gender}</td>
+                              <td className="py-2 px-3 font-mono font-black text-ink-primary">
+                                <span className="bg-surface-muted px-1.5 py-0.5 rounded border border-surface-border text-ink-secondary">
                                   {p.coachNumber || booking.coachNumber}
                                 </span>
                               </td>
-                              <td className="py-2 px-3 font-mono font-bold text-teal-700">
+                              <td className="py-2 px-3 font-mono font-bold text-cobalt-600">
                                 #{p.seatNumber} ({p.berthPreference || 'LOWER'})
                               </td>
                               <td className="py-2 px-3">
-                                <span className="px-1.5 py-0.5 rounded text-3xs font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                                <span className="px-1.5 py-0.5 rounded text-xs font-extrabold bg-status-success-bg text-status-success-text border border-status-success-border">
                                   CNF
                                 </span>
                               </td>
@@ -2143,39 +2222,15 @@ export function SeatSelectionModal({
                   </div>
                 )}
 
-                {/* Perforated Tear-Off Divider */}
-                <div className="relative my-4 border-t-2 border-dashed border-slate-300">
-                  <div className="absolute -left-7 -top-2.5 h-5 w-5 rounded-full bg-surface-card border border-slate-300" />
-                  <div className="absolute -right-7 -top-2.5 h-5 w-5 rounded-full bg-surface-card border border-slate-300" />
-                </div>
-
-                {/* Security Verification & QR Code Strip */}
-                <div className="flex items-center justify-between rounded-xl bg-slate-900 text-white p-3 shadow-inner">
-                  <div className="flex items-center gap-3">
-                    {/* Simulated Dynamic QR Code */}
-                    <div className="h-12 w-12 rounded-lg bg-white p-1 flex items-center justify-center flex-shrink-0 shadow-sm">
-                      <QrCode size={40} className="text-slate-950" />
-                    </div>
-                    <div className="space-y-0.5">
-                      <span className="text-[10px] font-bold text-teal-300 block uppercase tracking-wider">
-                        Scan Onboard (TTE Terminal)
-                      </span>
-                      <p className="text-3xs text-slate-400 font-mono">
-                        Valid with Government Photo ID
-                      </p>
-                      {/* Barcode Graphic */}
-                      <div className="font-mono text-[9px] text-slate-500 tracking-widest select-none pt-0.5">
-                        ||| | |||| | ||| || ||||
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="text-right">
-                    <span className="text-3xs text-slate-400 block uppercase font-semibold">Total Fare Paid</span>
-                    <span className="font-mono text-lg font-black text-emerald-400">
+                <div className="mt-4 flex items-center justify-between gap-4 border-t border-surface-border pt-4">
+                  <p className="max-w-sm text-sm leading-relaxed text-ink-muted">
+                    This is a demo booking reference, not a valid travel ticket. No payment was transferred.
+                  </p>
+                  <div className="shrink-0 text-right">
+                    <span className="block text-sm font-medium text-ink-muted">Demo fare</span>
+                    <span className="font-mono text-lg font-bold text-ink-primary">
                       ₹{payment.amount?.toFixed(2)}
                     </span>
-                    <span className="text-3xs text-emerald-300 block font-bold">100% SECURED</span>
                   </div>
                 </div>
               </div>
@@ -2212,7 +2267,7 @@ export function SeatSelectionModal({
                   Done
                 </Button>
               </div>
-            </div>
+            </motion.div>
           ) : null}
         </div>
       </div>

@@ -17,7 +17,7 @@ import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Card, CardContent } from '@/components/ui/Card';
 import { bookingApi } from '@/features/booking/api';
-import type { BookingDetailResponseDTO } from '@/features/booking/types';
+import type { PnrEnquiryPassengerDTO, PnrEnquiryResponseDTO } from '@/features/booking/types';
 import { ROUTES } from '@/lib/constants';
 
 export interface PnrEnquiryProps {
@@ -25,12 +25,44 @@ export interface PnrEnquiryProps {
   onClear?: () => void;
 }
 
+function getPassengerKey(passenger: PnrEnquiryPassengerDTO, index: number): string | number {
+  if ('passengerId' in passenger && passenger.passengerId !== undefined) {
+    return passenger.passengerId;
+  }
+  if ('passengerNumber' in passenger && passenger.passengerNumber !== undefined) {
+    return passenger.passengerNumber;
+  }
+  return index;
+}
+
+function getPassengerDisplayNumber(passenger: PnrEnquiryPassengerDTO, index: number): number {
+  return 'passengerNumber' in passenger && passenger.passengerNumber
+    ? passenger.passengerNumber
+    : index + 1;
+}
+
+function getPassengerDisplayName(passenger: PnrEnquiryPassengerDTO): string {
+  if ('maskedName' in passenger && passenger.maskedName) {
+    return passenger.maskedName;
+  }
+  if ('fullName' in passenger && passenger.fullName) {
+    return passenger.fullName;
+  }
+  return 'Passenger';
+}
+
+function getPassengerStatus(passenger: PnrEnquiryPassengerDTO, fallbackStatus: string): string {
+  return 'bookingStatus' in passenger && passenger.bookingStatus
+    ? passenger.bookingStatus
+    : fallbackStatus;
+}
+
 export function PnrEnquiry({ initialPnr, onClear }: PnrEnquiryProps) {
   const [pnrInput, setPnrInput] = useState(initialPnr || '');
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [apiError, setApiError] = useState<{ status?: number; message: string } | null>(null);
-  const [booking, setBooking] = useState<BookingDetailResponseDTO | null>(null);
+  const [booking, setBooking] = useState<PnrEnquiryResponseDTO | null>(null);
 
   // Auto-search if initialPnr is passed and valid
   useEffect(() => {
@@ -150,12 +182,15 @@ export function PnrEnquiry({ initialPnr, onClear }: PnrEnquiryProps) {
                       const val = e.target.value.replace(/\D/g, '').slice(0, 10);
                       setPnrInput(val);
                       if (fieldError) setFieldError(null);
+                      if (val.length === 10) {
+                        void handleSearch(val);
+                      }
                     }}
                     placeholder="e.g. 9847291842"
                     disabled={loading}
                     aria-invalid={Boolean(fieldError)}
                     aria-describedby={fieldError ? 'pnr-error' : undefined}
-                    className="w-full rounded-xl border border-surface-border bg-surface-base pl-10 pr-10 py-2.5 text-sm font-mono text-ink-primary shadow-xs transition-interact placeholder:text-ink-muted/60 focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-500/20 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="w-full rounded-xl border border-surface-border bg-surface-base pl-10 pr-10 py-2.5 text-sm font-mono text-ink-primary shadow-e1 transition-interact placeholder:text-ink-muted/60 focus:border-cobalt-500 focus:outline-none focus:ring-2 focus:ring-cobalt-500/20 disabled:cursor-not-allowed disabled:opacity-50"
                   />
                   {pnrInput && !loading && (
                     <button
@@ -209,7 +244,7 @@ export function PnrEnquiry({ initialPnr, onClear }: PnrEnquiryProps) {
       {/* Loading Indicator */}
       {loading && (
         <div className="py-12 text-center" aria-live="polite" aria-busy="true">
-          <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-teal-600 border-t-transparent" />
+          <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-cobalt-500 border-t-transparent" />
           <p className="mt-3 text-sm text-ink-muted font-medium">Fetching PNR reservation details…</p>
         </div>
       )}
@@ -218,12 +253,12 @@ export function PnrEnquiry({ initialPnr, onClear }: PnrEnquiryProps) {
       {apiError && !loading && (
         <div
           role="alert"
-          className="rounded-2xl border border-rose-200 bg-rose-50/70 p-5 text-sm text-rose-800 space-y-3 animate-in fade-in"
+          className="rounded-2xl border border-rose-200 dark:border-rose-900/60 bg-rose-50/70 dark:bg-rose-950/40 p-5 text-sm text-rose-800 dark:text-rose-200 space-y-3"
         >
           <div className="flex items-start gap-3">
-            <AlertCircle size={20} className="text-rose-600 shrink-0 mt-0.5" />
+            <AlertCircle size={20} className="text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
             <div className="space-y-1 flex-1">
-              <h3 className="font-bold text-rose-900">
+              <h3 className="font-bold text-rose-900 dark:text-rose-100">
                 {apiError.status === 404
                   ? 'PNR Not Found'
                   : apiError.status === 401
@@ -232,11 +267,11 @@ export function PnrEnquiry({ initialPnr, onClear }: PnrEnquiryProps) {
                   ? 'Access Restricted'
                   : 'Unable to Load PNR'}
               </h3>
-              <p className="text-xs text-rose-700 leading-relaxed">{apiError.message}</p>
+              <p className="text-xs text-rose-700 dark:text-rose-300 leading-relaxed">{apiError.message}</p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 pt-2 border-t border-rose-200/60">
+          <div className="flex items-center gap-2 pt-2 border-t border-rose-200/60 dark:border-rose-900/60">
             {apiError.status === 401 ? (
               <Link to={ROUTES.LOGIN}>
                 <Button variant="primary" size="sm">
@@ -254,7 +289,7 @@ export function PnrEnquiry({ initialPnr, onClear }: PnrEnquiryProps) {
                 Try Again
               </Button>
             )}
-            <Button variant="ghost" size="sm" onClick={handleReset}>
+            <Button variant="secondary" size="sm" onClick={handleReset}>
               Search Another PNR
             </Button>
           </div>
@@ -263,13 +298,13 @@ export function PnrEnquiry({ initialPnr, onClear }: PnrEnquiryProps) {
 
       {/* Booking Details Result Card */}
       {booking && !loading && (
-        <Card className="border border-surface-border shadow-card bg-surface-card overflow-hidden animate-in fade-in">
+        <Card className="border border-surface-border shadow-card bg-surface-card overflow-hidden  ">
           <CardContent className="p-5 sm:p-6 space-y-5">
             {/* Top Bar: PNR & Statuses */}
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-surface-border/60 pb-4">
               <div className="flex flex-wrap items-center gap-3">
                 <span className="font-mono text-sm font-bold text-navy-700 bg-navy-50 border border-navy-200 px-3 py-1 rounded-md">
-                  PNR: {booking.pnr || booking.bookingRef}
+                  PNR: {booking.pnr}
                 </span>
                 <span className="font-bold text-ink-primary text-base">
                   {booking.trainNumber} — {booking.trainName}
@@ -291,9 +326,6 @@ export function PnrEnquiry({ initialPnr, onClear }: PnrEnquiryProps) {
                 >
                   {booking.bookingStatus}
                 </Badge>
-                <span className="text-2xs font-mono font-medium uppercase px-2 py-0.5 rounded bg-slate-100 text-slate-600">
-                  {booking.paymentStatus}
-                </span>
               </div>
             </div>
 
@@ -301,7 +333,7 @@ export function PnrEnquiry({ initialPnr, onClear }: PnrEnquiryProps) {
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
               {/* Origin */}
               <div className="sm:col-span-4">
-                <span className="text-2xs font-semibold uppercase text-ink-muted">Boarding Station</span>
+                <span className="text-xs font-semibold uppercase text-ink-muted">Boarding Station</span>
                 <div className="flex items-baseline gap-2 mt-0.5">
                   <span className="font-mono text-lg font-bold text-navy-700">
                     {booking.fromStationCode}
@@ -311,7 +343,7 @@ export function PnrEnquiry({ initialPnr, onClear }: PnrEnquiryProps) {
                   </span>
                 </div>
                 <div className="flex items-center gap-1 text-xs text-ink-muted mt-1">
-                  <Clock size={13} className="text-teal-600" />
+                  <Clock size={13} className="text-cobalt-500" />
                   <span>Dep: {booking.departureTime}</span>
                 </div>
               </div>
@@ -319,20 +351,20 @@ export function PnrEnquiry({ initialPnr, onClear }: PnrEnquiryProps) {
               {/* Journey Date & Direction */}
               <div className="sm:col-span-4 flex flex-col items-center justify-center">
                 <div className="flex items-center gap-1.5 text-xs font-medium text-navy-700 bg-surface-subtle/50 px-2.5 py-1 rounded-full">
-                  <Calendar size={13} className="text-teal-600" />
+                  <Calendar size={13} className="text-cobalt-500" />
                   <span>{booking.journeyDate}</span>
                 </div>
                 <div className="relative flex w-full max-w-[120px] items-center my-2">
-                  <div className="h-2 w-2 rounded-full border border-teal-600 bg-teal-600" />
+                  <div className="h-2 w-2 rounded-full border border-cobalt-500 bg-cobalt-500" />
                   <div className="h-0.5 flex-1 bg-surface-subtle mx-1" />
-                  <ArrowRight size={13} className="text-teal-600" />
+                  <ArrowRight size={13} className="text-cobalt-500" />
                   <div className="h-2 w-2 rounded-full border border-navy-700 bg-navy-700" />
                 </div>
               </div>
 
               {/* Destination */}
               <div className="sm:col-span-4">
-                <span className="text-2xs font-semibold uppercase text-ink-muted">Alighting Station</span>
+                <span className="text-xs font-semibold uppercase text-ink-muted">Alighting Station</span>
                 <div className="flex items-baseline gap-2 mt-0.5">
                   <span className="font-mono text-lg font-bold text-navy-700">
                     {booking.toStationCode}
@@ -342,7 +374,7 @@ export function PnrEnquiry({ initialPnr, onClear }: PnrEnquiryProps) {
                   </span>
                 </div>
                 <div className="flex items-center gap-1 text-xs text-ink-muted mt-1">
-                  <Clock size={13} className="text-teal-600" />
+                  <Clock size={13} className="text-cobalt-500" />
                   <span>Arr: {booking.arrivalTime}</span>
                 </div>
               </div>
@@ -351,54 +383,63 @@ export function PnrEnquiry({ initialPnr, onClear }: PnrEnquiryProps) {
             {/* Reservation & Passenger Details */}
             <div className="rounded-xl border border-surface-border bg-surface-subtle/30 p-4">
               <h4 className="text-xs font-semibold uppercase tracking-wider text-ink-secondary mb-3">
-                Berth & Passenger Allocation
+                Berth &amp; Passenger Allocation
               </h4>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
                 <div>
                   <span className="text-ink-muted">Coach / Berth</span>
                   <p className="font-mono font-bold text-navy-700 text-sm mt-0.5">
-                    {booking.coachNumber} / #{booking.seatNumber}
+                    {booking.coachNumber
+                      ? `${booking.coachNumber} / #${booking.seatNumber ?? '—'}`
+                      : booking.passengers && booking.passengers[0]?.coachNumber
+                      ? `${booking.passengers[0].coachNumber} / #${booking.passengers[0].seatNumber ?? '—'}`
+                      : 'Assigned on Chart'}
                   </p>
                 </div>
                 <div>
                   <span className="text-ink-muted">Berth Type</span>
                   <p className="font-semibold text-ink-primary mt-0.5">
-                    {booking.seatType || 'General'} ({booking.coachType})
+                    {booking.seatType || (booking.passengers && booking.passengers[0]?.seatType) || 'Standard'}
                   </p>
                 </div>
                 <div>
-                  <span className="text-ink-muted">Reservation Account</span>
+                  <span className="text-ink-muted">Reservation Type</span>
                   <p className="font-semibold text-ink-primary flex items-center gap-1 mt-0.5 truncate">
-                    <UserIcon size={13} className="text-teal-600 shrink-0" />
-                    {booking.username || 'Authorized Reservation'}
+                    <UserIcon size={13} className="text-cobalt-500 shrink-0" />
+                    Public Reservation Record
                   </p>
                 </div>
                 <div>
-                  <span className="text-ink-muted">Fare Amount</span>
-                  <p className="font-mono font-bold text-teal-700 text-sm mt-0.5">
-                    {booking.amount != null ? `₹${booking.amount.toFixed(2)}` : 'Unavailable'}
+                  <span className="text-ink-muted">Total Passengers</span>
+                  <p className="font-mono font-bold text-cobalt-600 text-sm mt-0.5">
+                    {booking.passengers?.length || 1}
                   </p>
                 </div>
               </div>
 
               {booking.passengers && booking.passengers.length > 0 && (
                 <div className="mt-4 pt-3 border-t border-surface-border/50">
-                  <span className="text-2xs font-semibold uppercase text-ink-muted block mb-2">
+                  <span className="text-xs font-semibold uppercase text-ink-muted block mb-2">
                     Passengers ({booking.passengers.length})
                   </span>
                   <div className="space-y-1.5">
                     {booking.passengers.map((p, idx) => (
                       <div
-                        key={p.passengerId || idx}
+                        key={getPassengerKey(p, idx)}
                         className="flex items-center justify-between text-xs bg-surface-card px-3 py-1.5 rounded-lg border border-surface-border/40"
                       >
                         <span className="font-medium text-ink-primary">
-                          {idx + 1}. {p.fullName} {p.age ? `(${p.age}${p.gender ? `, ${p.gender}` : ''})` : ''}
+                          {getPassengerDisplayNumber(p, idx)}. {getPassengerDisplayName(p)}
                         </span>
-                        <span className="font-mono font-semibold text-navy-700">
-                          {p.coachNumber ? `${p.coachNumber} - ` : ''}Seat {p.seatNumber || booking.seatNumber}
-                          {p.berthPreference ? ` (${p.berthPreference})` : ''}
-                        </span>
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono font-semibold text-navy-700">
+                            {p.coachNumber ? `${p.coachNumber} - ` : ''}Seat {p.seatNumber ?? '—'}
+                            {p.seatType ? ` (${p.seatType})` : ''}
+                          </span>
+                          <span className="text-xs font-semibold px-1.5 py-0.5 rounded bg-cobalt-50 text-cobalt-600 border border-cobalt-200">
+                            {getPassengerStatus(p, booking.bookingStatus)}
+                          </span>
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -407,14 +448,14 @@ export function PnrEnquiry({ initialPnr, onClear }: PnrEnquiryProps) {
             </div>
 
             {/* Bottom Meta Bar */}
-            <div className="flex flex-wrap items-center justify-between gap-3 text-2xs text-ink-muted border-t border-surface-border/40 pt-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-ink-muted border-t border-surface-border/40 pt-3">
               <div className="flex items-center gap-2">
-                <span>Ref:</span>
-                <span className="font-mono font-medium text-ink-secondary">{booking.bookingRef}</span>
+                <span>Record Status:</span>
+                <span className="font-medium text-ink-secondary">Public Electronic Enquiry</span>
               </div>
 
               {booking.bookingStatus === 'CONFIRMED' && (
-                <div className="flex items-center gap-1 text-teal-700 font-medium">
+                <div className="flex items-center gap-1 text-cobalt-600 font-medium">
                   <CheckCircle2 size={13} />
                   Confirmed Reservation. Valid photo ID required during travel.
                 </div>
@@ -443,7 +484,7 @@ export function PnrEnquiry({ initialPnr, onClear }: PnrEnquiryProps) {
       {/* Default Guide State (When No Search Done Yet) */}
       {!booking && !loading && !apiError && (
         <div className="rounded-2xl border border-surface-border bg-surface-subtle/20 p-6 text-center">
-          <Ticket size={28} className="mx-auto text-teal-600/70 mb-2" />
+          <Ticket size={28} className="mx-auto text-cobalt-500/70 mb-2" />
           <h3 className="text-sm font-bold text-ink-primary">Where can I find my PNR?</h3>
           <p className="mt-1 text-xs text-ink-muted max-w-md mx-auto leading-relaxed">
             Your 10-digit Passenger Name Record (PNR) is printed on the top-left corner of your reservation slip or sent via SMS/confirmation email upon seat booking.

@@ -10,7 +10,6 @@ import {
   CheckCircle2,
   Clock,
   CreditCard,
-  Lock,
   QrCode,
   RefreshCw,
   ShieldCheck,
@@ -27,6 +26,7 @@ import { bookingApi } from '../api';
 import type { PaymentResponseDTO, SimulatedPaymentSummaryDTO } from '../types';
 import { parseHoldExpiry } from '@/lib/utils';
 import { ROUTES } from '@/lib/constants';
+import { ContinuousTrainLoader } from '@/components/ui/ContinuousTrainLoader';
 
 export interface SimulatedCheckoutModalProps {
   isOpen: boolean;
@@ -308,13 +308,13 @@ export function SimulatedCheckoutModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="simulated-checkout-title"
-      className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4 bg-navy-950/75 backdrop-blur-xs animate-in fade-in"
+      className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4 bg-navy-950/75   "
     >
       <div className="relative w-full max-w-xl max-h-[90vh] flex flex-col rounded-2xl border border-surface-border bg-surface-card shadow-modal overflow-hidden">
         {/* Sticky Header */}
         <div className="flex-shrink-0 flex items-center justify-between border-b border-surface-border/60 px-5 py-4 bg-surface-card">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-50 text-teal-700 shadow-xs">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-cobalt-50 text-cobalt-600 shadow-e1">
               <Ticket size={20} />
             </div>
             <div>
@@ -326,7 +326,7 @@ export function SimulatedCheckoutModal({
                   DEMO MODE
                 </Badge>
               </div>
-              <p className="text-2xs sm:text-xs text-ink-muted">Simulated payment environment</p>
+              <p className="text-xs sm:text-xs text-ink-muted">Simulated payment environment</p>
             </div>
           </div>
 
@@ -346,7 +346,7 @@ export function SimulatedCheckoutModal({
           {/* DEMO NOTICE BANNER (Strict Requirement & Disclosure) */}
           <div
             role="status"
-            className="rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-amber-900 shadow-xs"
+            className="rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-amber-900 shadow-e1"
           >
             <div className="flex items-start gap-2.5">
               <AlertTriangle size={18} className="text-amber-700 shrink-0 mt-0.5" />
@@ -364,7 +364,7 @@ export function SimulatedCheckoutModal({
           {/* Loading Spinner */}
           {loadingSummary ? (
             <div className="py-12 text-center">
-              <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-teal-600 border-t-transparent" />
+              <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-cobalt-500 border-t-transparent" />
               <p className="mt-3 text-sm text-ink-muted">Loading journey details and fare…</p>
             </div>
           ) : summaryError ? (
@@ -380,42 +380,34 @@ export function SimulatedCheckoutModal({
               </div>
             </div>
           ) : resultState === 'processing' ? (
-            /* ─── REALISTIC PROCESSING SCREEN ─── */
-            <div className="py-8 px-4 text-center space-y-5 animate-in fade-in">
-              <div className="relative mx-auto h-16 w-16">
-                <div className="absolute inset-0 rounded-full border-4 border-teal-100 animate-ping opacity-75" />
-                <div className="relative flex h-16 w-16 items-center justify-center rounded-full bg-teal-50 text-teal-600 border-2 border-teal-500 shadow-sm">
-                  <Lock size={26} className="animate-pulse" />
-                </div>
-              </div>
-
-              <div>
-                <h4 className="text-lg font-bold text-ink-primary">Processing Payment Simulation</h4>
-                <p className="text-xs text-ink-muted mt-1 max-w-sm mx-auto">
-                  {processingMessage || 'Authorizing demo transaction with payment switch…'}
-                </p>
-              </div>
+            /* ─── REALISTIC PROCESSING SCREEN WITH BESPOKE TRAIN LOADER ─── */
+            <div className="py-6 px-4 text-center space-y-4  ">
+              <ContinuousTrainLoader
+                message={processingMessage || 'Authorizing demo transaction with payment switch…'}
+                from={summary?.fromStationCode || undefined}
+                to={summary?.toStationCode || undefined}
+              />
 
               {/* Progress Steps */}
-              <div className="max-w-xs mx-auto space-y-2 text-2xs text-left bg-surface-subtle/40 p-3 rounded-xl border border-surface-border">
-                <div className={`flex items-center gap-2 ${processingStage >= 1 ? 'text-teal-700 font-semibold' : 'text-ink-muted'}`}>
-                  <span className={`h-2 w-2 rounded-full ${processingStage >= 1 ? 'bg-teal-600' : 'bg-slate-300'}`} />
+              <div className="max-w-xs mx-auto space-y-2 text-xs text-left bg-surface-subtle/40 p-3 rounded-xl border border-surface-border">
+                <div className={`flex items-center gap-2 ${processingStage >= 1 ? 'text-cobalt-600 font-semibold' : 'text-ink-muted'}`}>
+                  <span className={`h-2 w-2 rounded-full ${processingStage >= 1 ? 'bg-cobalt-500' : 'bg-slate-300'}`} />
                   <span>1. Secure Banking Gateway Handshake</span>
                 </div>
-                <div className={`flex items-center gap-2 ${processingStage >= 2 ? 'text-teal-700 font-semibold' : 'text-ink-muted'}`}>
-                  <span className={`h-2 w-2 rounded-full ${processingStage >= 2 ? 'bg-teal-600' : 'bg-slate-300'}`} />
+                <div className={`flex items-center gap-2 ${processingStage >= 2 ? 'text-cobalt-600 font-semibold' : 'text-ink-muted'}`}>
+                  <span className={`h-2 w-2 rounded-full ${processingStage >= 2 ? 'bg-cobalt-500' : 'bg-slate-300'}`} />
                   <span>2. Payment Authorization & 3D Secure</span>
                 </div>
-                <div className={`flex items-center gap-2 ${processingStage >= 3 ? 'text-teal-700 font-semibold' : 'text-ink-muted'}`}>
-                  <span className={`h-2 w-2 rounded-full ${processingStage >= 3 ? 'bg-teal-600' : 'bg-slate-300'}`} />
+                <div className={`flex items-center gap-2 ${processingStage >= 3 ? 'text-cobalt-600 font-semibold' : 'text-ink-muted'}`}>
+                  <span className={`h-2 w-2 rounded-full ${processingStage >= 3 ? 'bg-cobalt-500' : 'bg-slate-300'}`} />
                   <span>3. Indian Railways PRS Confirmation</span>
                 </div>
               </div>
             </div>
           ) : resultState === 'success' && paymentResult ? (
             /* ─── SUCCESS RESULT SCREEN ─── */
-            <div className="text-center py-4 space-y-4 animate-in fade-in">
-              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-teal-50 text-teal-600 shadow-inner">
+            <div className="text-center py-4 space-y-4  ">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-cobalt-50 text-cobalt-500 shadow-inner">
                 <CheckCircle2 size={32} />
               </div>
               <div>
@@ -444,11 +436,11 @@ export function SimulatedCheckoutModal({
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="text-ink-muted">Payment Mode:</span>
-                  <span className="font-semibold text-teal-700">SIMULATED (Demo)</span>
+                  <span className="font-semibold text-cobalt-600">SIMULATED (Demo)</span>
                 </div>
                 <div className="flex items-center justify-between border-t border-surface-border/60 pt-2 font-bold">
                   <span className="text-ink-primary">Amount Paid:</span>
-                  <span className="font-mono text-sm text-teal-700">
+                  <span className="font-mono text-sm text-cobalt-600">
                     ₹{paymentResult.amount.toFixed(2)}
                   </span>
                 </div>
@@ -484,7 +476,7 @@ export function SimulatedCheckoutModal({
             </div>
           ) : resultState === 'failed' && paymentResult ? (
             /* ─── FAILURE RESULT SCREEN ─── */
-            <div className="text-center py-4 space-y-4 animate-in fade-in">
+            <div className="text-center py-4 space-y-4  ">
               <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-rose-50 text-rose-600 shadow-inner">
                 <XCircle size={32} />
               </div>
@@ -548,7 +540,7 @@ export function SimulatedCheckoutModal({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                   <div>
                     <span className="text-ink-muted flex items-center gap-1">
-                      <Train size={12} className="text-teal-600" />
+                      <Train size={12} className="text-cobalt-500" />
                       Train
                     </span>
                     <p className="font-bold text-ink-primary mt-0.5">
@@ -558,7 +550,7 @@ export function SimulatedCheckoutModal({
 
                   <div>
                     <span className="text-ink-muted flex items-center gap-1">
-                      <Calendar size={12} className="text-teal-600" />
+                      <Calendar size={12} className="text-cobalt-500" />
                       Journey Date
                     </span>
                     <p className="font-semibold text-ink-primary mt-0.5">
@@ -568,7 +560,7 @@ export function SimulatedCheckoutModal({
 
                   <div>
                     <span className="text-ink-muted flex items-center gap-1">
-                      <Clock size={12} className="text-teal-600" />
+                      <Clock size={12} className="text-cobalt-500" />
                       Route & Timing
                     </span>
                     <p className="font-semibold text-ink-primary mt-0.5">
@@ -589,9 +581,9 @@ export function SimulatedCheckoutModal({
                 <div className="flex items-center justify-between border-t border-surface-border/60 pt-3">
                   <div>
                     <span className="text-xs font-semibold text-ink-primary">Persisted Booking Fare:</span>
-                    <p className="text-2xs text-ink-muted">Verified server fare</p>
+                    <p className="text-xs text-ink-muted">Verified server fare</p>
                   </div>
-                  <span className="font-mono text-lg font-extrabold text-teal-700">
+                  <span className="font-mono text-lg font-extrabold text-cobalt-600">
                     {formattedAmount}
                   </span>
                 </div>
@@ -599,12 +591,12 @@ export function SimulatedCheckoutModal({
 
               {/* Authoritative Seat Hold Remaining */}
               {secondsRemaining !== null && (
-                <div className="flex items-center justify-between rounded-lg bg-teal-50/60 border border-teal-200 px-3 py-2 text-xs text-teal-800">
+                <div className="flex items-center justify-between rounded-lg bg-cobalt-50/60 border border-cobalt-200 px-3 py-2 text-xs text-cobalt-700">
                   <span className="flex items-center gap-1.5 font-medium">
-                    <Clock size={13} className="text-teal-600" />
+                    <Clock size={13} className="text-cobalt-500" />
                     Seat Hold Remaining:
                   </span>
-                  <span className="font-mono font-bold text-teal-700">
+                  <span className="font-mono font-bold text-cobalt-600">
                     {formatTimer(secondsRemaining)}
                   </span>
                 </div>
@@ -612,13 +604,13 @@ export function SimulatedCheckoutModal({
 
               {/* REALISTIC PAYMENT METHOD TABS */}
               <div className="rounded-xl border border-surface-border bg-surface-card overflow-hidden">
-                <div className="grid grid-cols-4 border-b border-surface-border bg-surface-subtle/30 text-2xs sm:text-xs font-semibold">
+                <div className="grid grid-cols-4 border-b border-surface-border bg-surface-subtle/30 text-xs sm:text-xs font-semibold">
                   <button
                     type="button"
                     onClick={() => setActiveTab('upi')}
                     className={`py-2.5 px-1 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 transition-colors ${
                       activeTab === 'upi'
-                        ? 'border-b-2 border-teal-600 bg-surface-card text-teal-700'
+                        ? 'border-b-2 border-cobalt-500 bg-surface-card text-cobalt-600'
                         : 'text-ink-muted hover:text-ink-primary'
                     }`}
                   >
@@ -631,7 +623,7 @@ export function SimulatedCheckoutModal({
                     onClick={() => setActiveTab('card')}
                     className={`py-2.5 px-1 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 transition-colors ${
                       activeTab === 'card'
-                        ? 'border-b-2 border-teal-600 bg-surface-card text-teal-700'
+                        ? 'border-b-2 border-cobalt-500 bg-surface-card text-cobalt-600'
                         : 'text-ink-muted hover:text-ink-primary'
                     }`}
                   >
@@ -644,7 +636,7 @@ export function SimulatedCheckoutModal({
                     onClick={() => setActiveTab('netbanking')}
                     className={`py-2.5 px-1 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 transition-colors ${
                       activeTab === 'netbanking'
-                        ? 'border-b-2 border-teal-600 bg-surface-card text-teal-700'
+                        ? 'border-b-2 border-cobalt-500 bg-surface-card text-cobalt-600'
                         : 'text-ink-muted hover:text-ink-primary'
                     }`}
                   >
@@ -657,7 +649,7 @@ export function SimulatedCheckoutModal({
                     onClick={() => setActiveTab('wallet')}
                     className={`py-2.5 px-1 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 transition-colors ${
                       activeTab === 'wallet'
-                        ? 'border-b-2 border-teal-600 bg-surface-card text-teal-700'
+                        ? 'border-b-2 border-cobalt-500 bg-surface-card text-cobalt-600'
                         : 'text-ink-muted hover:text-ink-primary'
                     }`}
                   >
@@ -670,20 +662,19 @@ export function SimulatedCheckoutModal({
                 {activeTab === 'upi' && (
                   <div className="p-4 space-y-3.5">
                     <div className="flex flex-col sm:flex-row items-center gap-4 bg-surface-subtle/20 p-3 rounded-xl border border-surface-border/50">
-                      <div className="flex flex-col items-center justify-center p-2.5 bg-white rounded-lg border border-slate-200 shadow-2xs">
-                        <QrCode size={64} className="text-slate-800" />
-                        <span className="text-[10px] font-mono text-slate-500 mt-1">Scan QR Code</span>
+                      <div className="flex flex-col items-center justify-center p-2.5 bg-white rounded-lg border border-slate-200 shadow-e1">
+                        <QrCode size={64} className="text-slate-800" aria-hidden="true" />
+                        <span className="text-xs font-mono text-slate-500 mt-1">Illustrative Demo QR</span>
                       </div>
                       <div className="text-center sm:text-left space-y-1 text-xs">
-                        <p className="font-bold text-ink-primary">Scan with any UPI App</p>
-                        <p className="text-2xs text-ink-muted leading-relaxed">
-                          Google Pay, PhonePe, Paytm, or BHIM. Simulation authorizes instantly without bank debit.
+                        <p className="font-bold text-ink-primary">Instant Demo UPI Authorization</p>
+                        <p className="text-xs text-ink-muted leading-relaxed">
+                          Illustrative QR representation for simulated sandbox checkout. No real money or bank debit occurs. Click Demo Checkout below to authorize.
                         </p>
                         <div className="flex flex-wrap gap-1.5 pt-1 justify-center sm:justify-start">
-                          <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-slate-100 text-slate-700">GPay</span>
-                          <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-purple-50 text-purple-700">PhonePe</span>
-                          <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-sky-50 text-sky-700">Paytm</span>
-                          <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-emerald-50 text-emerald-700">BHIM</span>
+                          <span className="px-2 py-0.5 rounded text-xs font-medium bg-slate-100 text-slate-700">GPay (Simulated)</span>
+                          <span className="px-2 py-0.5 rounded text-xs font-medium bg-purple-50 text-purple-700">PhonePe (Simulated)</span>
+                          <span className="px-2 py-0.5 rounded text-xs font-medium bg-sky-50 text-sky-700">Paytm (Simulated)</span>
                         </div>
                       </div>
                     </div>
@@ -699,12 +690,12 @@ export function SimulatedCheckoutModal({
                           value={upiId}
                           onChange={(e) => setUpiId(e.target.value)}
                           placeholder="e.g. yourname@okhdfcbank"
-                          className="flex-1 rounded-lg border border-surface-border bg-surface-base px-3 py-2 text-xs font-mono text-ink-primary focus:border-teal-500 focus:outline-none"
+                          className="flex-1 rounded-lg border border-surface-border bg-surface-base px-3 py-2 text-xs font-mono text-ink-primary focus:border-cobalt-500 focus:outline-none"
                         />
                         <button
                           type="button"
                           onClick={() => setUpiId('railora@demoupi')}
-                          className="px-2.5 py-1.5 text-2xs font-semibold rounded-lg bg-teal-50 text-teal-700 hover:bg-teal-100 transition-colors"
+                          className="px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-cobalt-50 text-cobalt-600 hover:bg-cobalt-100 transition-colors"
                         >
                           Use Test VPA
                         </button>
@@ -718,18 +709,18 @@ export function SimulatedCheckoutModal({
                   <div className="p-4 space-y-3.5">
                     {/* Simulated Card Preview */}
                     <div className="bg-gradient-to-r from-navy-800 to-navy-950 text-white p-3.5 rounded-xl shadow-sm text-xs space-y-2">
-                      <div className="flex items-center justify-between text-2xs opacity-80">
+                      <div className="flex items-center justify-between text-xs opacity-80">
                         <span>Demo Debit / Credit Card</span>
                         <span className="font-bold tracking-wider">RuPay / VISA</span>
                       </div>
                       <p className="font-mono text-sm tracking-widest">{cardNumber}</p>
-                      <div className="flex items-center justify-between text-2xs pt-1 opacity-90">
+                      <div className="flex items-center justify-between text-xs pt-1 opacity-90">
                         <div>
-                          <span className="text-[9px] block opacity-70">CARDHOLDER</span>
+                          <span className="text-xs block opacity-70">CARDHOLDER</span>
                           <span className="font-medium">{cardHolder}</span>
                         </div>
                         <div>
-                          <span className="text-[9px] block opacity-70">EXPIRES</span>
+                          <span className="text-xs block opacity-70">EXPIRES</span>
                           <span className="font-mono">{cardExpiry}</span>
                         </div>
                       </div>
@@ -737,7 +728,7 @@ export function SimulatedCheckoutModal({
 
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
                       <div className="col-span-2 sm:col-span-3">
-                        <label className="block text-2xs font-semibold text-ink-secondary mb-1">
+                        <label className="block text-xs font-semibold text-ink-secondary mb-1">
                           Card Number (Demo only)
                         </label>
                         <input
@@ -748,7 +739,7 @@ export function SimulatedCheckoutModal({
                         />
                       </div>
                       <div>
-                        <label className="block text-2xs font-semibold text-ink-secondary mb-1">
+                        <label className="block text-xs font-semibold text-ink-secondary mb-1">
                           Expiry
                         </label>
                         <input
@@ -759,7 +750,7 @@ export function SimulatedCheckoutModal({
                         />
                       </div>
                       <div>
-                        <label className="block text-2xs font-semibold text-ink-secondary mb-1">
+                        <label className="block text-xs font-semibold text-ink-secondary mb-1">
                           CVV
                         </label>
                         <input
@@ -779,7 +770,7 @@ export function SimulatedCheckoutModal({
                             setCardCvv('742');
                             setCardHolder('Demo Traveler');
                           }}
-                          className="w-full py-1.5 text-2xs font-semibold rounded-lg bg-teal-50 text-teal-700 hover:bg-teal-100 transition-colors"
+                          className="w-full py-1.5 text-xs font-semibold rounded-lg bg-cobalt-50 text-cobalt-600 hover:bg-cobalt-100 transition-colors"
                         >
                           Auto-fill Demo Card
                         </button>
@@ -791,7 +782,7 @@ export function SimulatedCheckoutModal({
                 {/* Tab 3: Net Banking */}
                 {activeTab === 'netbanking' && (
                   <div className="p-4 space-y-3">
-                    <p className="text-2xs font-semibold uppercase text-ink-muted">
+                    <p className="text-xs font-semibold uppercase text-ink-muted">
                       Select Popular Bank
                     </p>
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
@@ -802,13 +793,13 @@ export function SimulatedCheckoutModal({
                           onClick={() => setSelectedBank(b.code)}
                           className={`flex items-center justify-between p-2.5 rounded-lg border text-xs font-medium transition-all ${
                             selectedBank === b.code
-                              ? 'border-teal-600 bg-teal-50/60 text-teal-800 shadow-2xs'
+                              ? 'border-cobalt-500 bg-cobalt-50/60 text-cobalt-700 shadow-e1'
                               : 'border-surface-border hover:bg-surface-subtle text-ink-primary'
                           }`}
                         >
                           <span className="truncate">{b.name}</span>
                           {selectedBank === b.code && (
-                            <Check size={14} className="text-teal-600 shrink-0 ml-1" />
+                            <Check size={14} className="text-cobalt-500 shrink-0 ml-1" />
                           )}
                         </button>
                       ))}
@@ -819,19 +810,19 @@ export function SimulatedCheckoutModal({
                 {/* Tab 4: Wallet */}
                 {activeTab === 'wallet' && (
                   <div className="p-4 space-y-3">
-                    <div className="flex items-center justify-between p-3 rounded-xl bg-teal-50 border border-teal-200">
+                    <div className="flex items-center justify-between p-3 rounded-xl bg-cobalt-50 border border-cobalt-200">
                       <div className="flex items-center gap-2.5">
-                        <Wallet size={20} className="text-teal-700" />
+                        <Wallet size={20} className="text-cobalt-600" />
                         <div>
-                          <p className="text-xs font-bold text-teal-900">Railora Demo Wallet</p>
-                          <p className="text-2xs text-teal-700">Preloaded simulated balance</p>
+                          <p className="text-xs font-bold text-cobalt-800">Railora Demo Wallet</p>
+                          <p className="text-xs text-cobalt-600">Preloaded simulated balance</p>
                         </div>
                       </div>
-                      <span className="font-mono text-sm font-bold text-teal-800">
+                      <span className="font-mono text-sm font-bold text-cobalt-700">
                         ₹10,000.00
                       </span>
                     </div>
-                    <p className="text-2xs text-ink-muted leading-relaxed">
+                    <p className="text-xs text-ink-muted leading-relaxed">
                       Instant 1-click test checkout with zero simulated network delay. Recommended for swift reservation testing.
                     </p>
                   </div>
@@ -839,7 +830,7 @@ export function SimulatedCheckoutModal({
               </div>
 
               {/* Attempt Details info */}
-              <div className="text-2xs font-mono text-ink-muted flex items-center justify-between px-1">
+              <div className="text-xs font-mono text-ink-muted flex items-center justify-between px-1">
                 <span>Attempt #{attemptNumber}</span>
                 <span className="truncate max-w-[240px]">Key: {idempotencyKey}</span>
               </div>
@@ -849,10 +840,10 @@ export function SimulatedCheckoutModal({
 
         {/* Sticky Footer / Action Buttons */}
         {resultState === 'idle' && !loadingSummary && !summaryError && (
-          <div className="flex-shrink-0 border-t border-surface-border p-4 bg-surface-card/95 backdrop-blur-xs space-y-2.5">
+          <div className="flex-shrink-0 border-t border-surface-border p-4 bg-surface-card/95  space-y-2.5">
             <div className="flex items-center justify-between text-xs pb-1">
-              <span className="flex items-center gap-1.5 text-2xs text-ink-muted">
-                <ShieldCheck size={14} className="text-teal-600" />
+              <span className="flex items-center gap-1.5 text-xs text-ink-muted">
+                <ShieldCheck size={14} className="text-cobalt-500" />
                 Simulated Gateway • No Real Charge
               </span>
               <span className="font-mono font-bold text-ink-primary">
@@ -909,10 +900,10 @@ export function SimulatedCheckoutModal({
             role="dialog"
             aria-modal="true"
             aria-labelledby="confirm-payment-title"
-            className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-navy-950/80 backdrop-blur-xs animate-in fade-in"
+            className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-navy-950/80   "
           >
             <div className="relative w-full max-w-sm rounded-2xl border border-surface-border bg-surface-card p-6 shadow-2xl text-center space-y-4">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-teal-50 text-teal-600">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-cobalt-50 text-cobalt-500">
                 <CreditCard size={24} />
               </div>
               <div className="space-y-1.5">
@@ -922,7 +913,7 @@ export function SimulatedCheckoutModal({
                 <p className="text-sm font-semibold text-ink-primary">
                   Are you sure you want to pay {formattedAmount}?
                 </p>
-                <p className="text-2xs text-ink-muted">
+                <p className="text-xs text-ink-muted">
                   Simulated demo transaction. Your seat allocation will be confirmed upon authorization.
                 </p>
               </div>

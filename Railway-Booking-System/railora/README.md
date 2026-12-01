@@ -29,9 +29,10 @@ railora/
 ```bash
 npm install       # Install dependencies
 npm run dev       # Development server on http://localhost:5173
-npm run build     # Production build (dist/)
+npm run build     # Type-check & production build (dist/)
 npm run test      # Run Vitest test suite
-npm run lint      # TypeScript type-check
+npm run lint      # ESLint check
+npm run typecheck # TypeScript type-check
 ```
 
 ## Development notes
@@ -88,6 +89,7 @@ In the Razorpay Dashboard, explicitly switch to **Test Mode** before generating 
 
 ## Authentication session behavior
 
-- Access and refresh tokens are held in memory only. Refreshing the browser clears the current session until the backend's final refresh-cookie design is available.
-- Signing out clears the in-memory session; it does not revoke the server-side refresh token.
-- The frontend exposes the refresh API client method, but does not automatically refresh tokens or persist them in browser storage.
+- Short-lived `accessToken` JWTs are kept strictly in JavaScript memory and attached via `Authorization: Bearer <token>`; never persisted to `localStorage` or `sessionStorage`.
+- Refresh credentials are managed as host-only `HttpOnly; SameSite=Lax` cookies (`railora_refresh_token`, `Path=/api/auth`) through the same-origin `/api` proxy (`vite.config.ts` locally, `vercel.json` rewrite in production).
+- Silent `401` refresh and page-reload hydration are coordinated via a per-tab single-flight mutex, cross-tab `navigator.locks` (`railora_auth_refresh`, supported in modern Chrome, Edge, Firefox, and Safari >= 15.4), and `BroadcastChannel` (`railora_auth_sync`) to prevent rotating-token race revocations. When Web Locks are unavailable in legacy browsers, a best-effort `localStorage` (`railora_refresh_lock`) + `BroadcastChannel` lease waits for peer refreshes and fails closed on contention rather than dispatching parallel refreshes (with residual non-atomic sub-millisecond race risk documented in `docs/ADR-004-AUTHENTICATION-SECURITY.md`).
+- Sign-out calls `POST /api/auth/logout` to revoke only the current browser's refresh token (and clears user-scoped query caches); `POST /api/auth/logout-all` revokes all active sessions for the authenticated user (proactively refreshing an expired access token before invocation and never reporting global sign-out as succeeded if refresh or server revocation fails).

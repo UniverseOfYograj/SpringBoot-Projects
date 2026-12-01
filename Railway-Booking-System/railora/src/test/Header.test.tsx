@@ -1,9 +1,21 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import Header from '@/components/layout/Header';
 import { AuthProvider } from '@/features/auth/AuthContext';
+import { ThemeProvider } from '@/components/ui/ThemeProvider';
+
+vi.mock('@/features/auth/api', () => ({
+  authApi: {
+    getCurrentUser: vi.fn(),
+    login: vi.fn(),
+    logout: vi.fn(),
+    logoutAll: vi.fn(),
+    refresh: vi.fn().mockRejectedValue({ response: { status: 401, data: { message: 'Refresh token is required' } } }),
+    register: vi.fn(),
+  },
+}));
 
 function renderWithProviders(ui: React.ReactElement) {
   const queryClient = new QueryClient({
@@ -12,7 +24,9 @@ function renderWithProviders(ui: React.ReactElement) {
   return render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter>
-        <AuthProvider>{ui}</AuthProvider>
+        <ThemeProvider>
+          <AuthProvider>{ui}</AuthProvider>
+        </ThemeProvider>
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -28,9 +42,9 @@ describe('Header', () => {
 
   it('renders primary navigation links', () => {
     renderWithProviders(<Header />);
-    expect(screen.getAllByText('Search Trains').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('My Bookings').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Tatkal Queue').length).toBeGreaterThan(0);
+    expect(screen.getByRole('link', { name: 'Search' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Trips' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'PNR' })).toBeInTheDocument();
   });
 
   it('has a visible header landmark', () => {

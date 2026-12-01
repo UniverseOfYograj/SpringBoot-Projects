@@ -29,9 +29,13 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.HexFormat;
 import java.util.Optional;
+import java.util.TimeZone;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -322,6 +326,138 @@ class RazorpayPaymentServiceTests {
         verify(bookingRepository, never()).findByBookingRefForUpdate(any(String.class));
     }
 
+    @Test
+    void createOrderUsesConfiguredUtcClockRegardlessOfDefaultJvmTimezone() {
+        Instant fixedUtcNow = Instant.parse("2026-12-01T08:00:00Z");
+        Clock utcClock = Clock.fixed(fixedUtcNow, ZoneId.of("UTC"));
+        RazorpayPaymentService utcClockService = new RazorpayPaymentService(
+                properties,
+                gatewayClient,
+                bookingRepository,
+                paymentTransactionRepository,
+                allocationRepository,
+                webhookEventRepository,
+                refundRepository,
+                outboxEventService,
+                new ObjectMapper(),
+                utcClock);
+
+        TimeZone original = TimeZone.getDefault();
+        try {
+            for (String tzId : new String[]{"UTC", "Asia/Kolkata", "America/New_York"}) {
+                TimeZone.setDefault(TimeZone.getTimeZone(tzId));
+
+                Booking activeBooking = booking("RB-TZ-ACTIVE-" + tzId);
+                SeatAllocation validUtcHold = new SeatAllocation();
+                validUtcHold.setSeatAllocationId(17L);
+                validUtcHold.setStatus("HOLD");
+                validUtcHold.setHoldExpiresAt(LocalDateTime.ofInstant(fixedUtcNow, ZoneId.of("UTC")).plusMinutes(2));
+                activeBooking.setSeatAllocation(validUtcHold);
+
+                when(bookingRepository.findByBookingRefForUpdate(activeBooking.getBookingRef()))
+                        .thenReturn(Optional.of(activeBooking));
+                when(allocationRepository.findById(17L)).thenReturn(Optional.of(validUtcHold));
+                when(paymentTransactionRepository.findFirstByBookingRefAndPaymentMethodAndStatusOrderByCreatedAtDesc(
+                        activeBooking.getBookingRef(), "RAZORPAY", "PENDING")).thenReturn(Optional.empty());
+                when(gatewayClient.createOrder(eq(1234L), anyString()))
+                        .thenReturn(new RazorpayGatewayClient.GatewayOrder("order_tz_" + tzId, 1234L, "INR", "receipt"));
+                when(paymentTransactionRepository.save(any(PaymentTransaction.class)))
+                        .thenAnswer(invocation -> invocation.getArgument(0));
+
+                var order = utcClockService.createOrder(activeBooking.getBookingRef(), "alice");
+                assertEquals("order_tz_" + tzId, order.orderId());
+
+                Booking expiredBooking = booking("RB-TZ-EXP-" + tzId);
+                SeatAllocation expiredUtcHold = new SeatAllocation();
+                expiredUtcHold.setSeatAllocationId(18L);
+                expiredUtcHold.setStatus("HOLD");
+                expiredUtcHold.setHoldExpiresAt(LocalDateTime.ofInstant(fixedUtcNow, ZoneId.of("UTC")).minusSeconds(5));
+                expiredBooking.setSeatAllocation(expiredUtcHold);
+
+                when(bookingRepository.findByBookingRefForUpdate(expiredBooking.getBookingRef()))
+                        .thenReturn(Optional.of(expiredBooking));
+                when(allocationRepository.findById(18L)).thenReturn(Optional.of(expiredUtcHold));
+
+                assertThrows(IllegalStateException.class,
+                        () -> utcClockService.createOrder(expiredBooking.getBookingRef(), "alice"));
+            }
+        } finally {
+            TimeZone.setDefault(original);
+        }
+    }
+
+    @Test
+    void verifyCheckoutUsesConfiguredUtcClockForHoldExpiryRegardlessOfDefaultJvmTimezone() throws Exception {
+        Instant fixedUtcNow = Instant.parse("2026-12-01T08:00:00Z");
+        Clock utcClock = Clock.fixed(fixedUtcNow, ZoneId.of("UTC"));
+        RazorpayPaymentService utcClockService = new RazorpayPaymentService(
+                properties,
+                gatewayClient,
+                bookingRepository,
+                paymentTransactionRepository,
+                allocationRepository,
+                webhookEventRepository,
+                refundRepository,
+                outboxEventService,
+                new ObjectMapper(),
+                utcClock);
+
+        TimeZone original = TimeZone.getDefault();
+        try {
+            // Positive-offset JVM (+05:30): LocalDateTime.now() is ahead of UTC, but active UTC hold confirms cleanly
+            TimeZone.setDefault(TimeZone.getTimeZone("Asia/Kolkata"));
+            Booking activeBooking = booking("RB-VERIFY-IST");
+            SeatAllocation activeHold = new SeatAllocation();
+            activeHold.setSeatAllocationId(17L);
+            activeHold.setStatus("HOLD");
+            activeHold.setHoldExpiresAt(LocalDateTime.ofInstant(fixedUtcNow, ZoneId.of("UTC")).plusMinutes(2));
+            activeBooking.setSeatAllocation(activeHold);
+            PaymentTransaction activeTxn = transaction(activeBooking, "order_ist");
+            activeTxn.setPaymentId(101L);
+
+            when(bookingRepository.findByBookingRefForUpdate("RB-VERIFY-IST")).thenReturn(Optional.of(activeBooking));
+            when(paymentTransactionRepository.findByGatewayOrderIdForUpdate("order_ist"))
+                    .thenReturn(Optional.of(activeTxn));
+            when(paymentTransactionRepository.findByGatewayPaymentId("pay_ist")).thenReturn(Optional.empty());
+            when(gatewayClient.fetchPayment("pay_ist"))
+                    .thenReturn(new RazorpayGatewayClient.GatewayPayment("pay_ist", "order_ist", 1234L, "INR", "captured"));
+            when(allocationRepository.findById(17L)).thenReturn(Optional.of(activeHold));
+
+            var confirmedStatus = utcClockService.verifyCheckout(
+                    "RB-VERIFY-IST", "alice",
+                    new RazorpayVerifyRequestDTO("order_ist", "pay_ist", hmac("order_ist|pay_ist", "api-secret")));
+            assertEquals("CONFIRMED", confirmedStatus.bookingStatus());
+            assertEquals("BOOKED", activeHold.getStatus());
+
+            // Negative-offset JVM (-05:00): LocalDateTime.now() is behind UTC, but expired UTC hold triggers REFUND_REQUIRED
+            TimeZone.setDefault(TimeZone.getTimeZone("America/New_York"));
+            Booking expiredBooking = booking("RB-VERIFY-EST");
+            SeatAllocation expiredHold = new SeatAllocation();
+            expiredHold.setSeatAllocationId(18L);
+            expiredHold.setStatus("HOLD");
+            expiredHold.setHoldExpiresAt(LocalDateTime.ofInstant(fixedUtcNow, ZoneId.of("UTC")).minusSeconds(5));
+            expiredBooking.setSeatAllocation(expiredHold);
+            PaymentTransaction expiredTxn = transaction(expiredBooking, "order_est");
+            expiredTxn.setPaymentId(102L);
+
+            when(bookingRepository.findByBookingRefForUpdate("RB-VERIFY-EST")).thenReturn(Optional.of(expiredBooking));
+            when(paymentTransactionRepository.findByGatewayOrderIdForUpdate("order_est"))
+                    .thenReturn(Optional.of(expiredTxn));
+            when(paymentTransactionRepository.findByGatewayPaymentId("pay_est")).thenReturn(Optional.empty());
+            when(gatewayClient.fetchPayment("pay_est"))
+                    .thenReturn(new RazorpayGatewayClient.GatewayPayment("pay_est", "order_est", 1234L, "INR", "captured"));
+            when(allocationRepository.findById(18L)).thenReturn(Optional.of(expiredHold));
+
+            var refundRequiredStatus = utcClockService.verifyCheckout(
+                    "RB-VERIFY-EST", "alice",
+                    new RazorpayVerifyRequestDTO("order_est", "pay_est", hmac("order_est|pay_est", "api-secret")));
+            assertEquals("PENDING_PAYMENT", refundRequiredStatus.bookingStatus());
+            assertEquals("REFUND_REQUIRED", expiredBooking.getPaymentStatus());
+        } finally {
+            TimeZone.setDefault(original);
+        }
+    }
+
     private Booking booking(String bookingRef) {
         User user = new User();
         user.setUserId(3L);
@@ -344,7 +480,7 @@ class RazorpayPaymentServiceTests {
         SeatAllocation allocation = new SeatAllocation();
         allocation.setSeatAllocationId(17L);
         allocation.setStatus("HOLD");
-        allocation.setHoldExpiresAt(LocalDateTime.now().plusMinutes(5));
+        allocation.setHoldExpiresAt(LocalDateTime.now(Clock.systemUTC()).plusMinutes(5));
         return allocation;
     }
 

@@ -58,19 +58,19 @@ export function WaitingRoomCard({
 
   return (
     <article
-      className="mx-auto max-w-2xl overflow-hidden rounded-2xl border border-surface-border bg-white shadow-card transition-interact"
+      className="mx-auto max-w-2xl overflow-hidden rounded-2xl border border-surface-border bg-surface-card shadow-card transition-interact"
       aria-label="Tatkal Virtual Waiting Room"
     >
       {/* ── Card Header ── */}
       <header className="border-b border-surface-border bg-surface-subtle/30 px-6 py-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-navy-700 text-white shadow-sm">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-cobalt-600 text-ink-inverse shadow-sm">
               <Train size={20} />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <span className="font-mono text-sm font-bold text-navy-700">
+                <span className="font-mono text-sm font-bold text-ink-primary">
                   {train?.trainNumber ?? 'TATKAL SERVICE'}
                 </span>
                 <span className="text-xs text-ink-muted">•</span>
@@ -109,10 +109,10 @@ export function WaitingRoomCard({
           <div
             role="status"
             aria-live="polite"
-            className="mb-6 flex items-center justify-between rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900"
+            className="mb-6 flex items-center justify-between rounded-xl border border-status-warning-border/40 bg-status-warning-bg px-4 py-3 text-xs text-status-warning-text"
           >
             <div className="flex items-center gap-2">
-              <Loader2 size={16} className="animate-spin text-amber-600" />
+              <Loader2 size={16} className="animate-spin text-status-warning-text" />
               <span>
                 Reconnecting to waiting room (attempt {state.reconnectAttempts} of 5)…
               </span>
@@ -122,7 +122,7 @@ export function WaitingRoomCard({
                 variant="ghost"
                 size="sm"
                 onClick={onRetry}
-                className="h-7 text-xs text-amber-900 hover:bg-amber-100"
+                className="h-7 text-xs text-status-warning-text hover:bg-status-warning-bg/80"
               >
                 Retry Now
               </Button>
@@ -138,7 +138,7 @@ export function WaitingRoomCard({
             className="py-12 text-center"
             aria-busy="true"
           >
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-teal-50 text-teal-600">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-cobalt-50 text-cobalt-500">
               <Loader2 size={32} className="animate-spin" />
             </div>
             <h3 className="mt-4 text-lg font-bold text-ink-primary">
@@ -157,24 +157,24 @@ export function WaitingRoomCard({
             <div className="flex items-center justify-between border-b border-surface-border/60 pb-4">
               <div className="flex items-center gap-2 text-xs text-ink-secondary">
                 <span className="relative flex h-2.5 w-2.5">
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-teal-400 opacity-75" />
-                  <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-teal-500" />
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-cobalt-400 opacity-75" />
+                  <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-cobalt-500" />
                 </span>
-                <span className="font-semibold text-teal-700">Queue Active</span>
+                <span className="font-semibold text-cobalt-600">Queue Active</span>
                 <span className="text-ink-muted">• Auto-updating</span>
               </div>
-              <div className="text-2xs text-ink-muted" aria-busy={state.isPolling}>
+              <div className="text-xs text-ink-muted" aria-busy={state.isPolling}>
                 {state.isPolling ? 'Checking…' : 'Position live'}
               </div>
             </div>
 
             {/* Position Display */}
-            <div className="my-6 rounded-2xl border border-surface-border bg-slate-50/70 p-6 text-center">
+            <div className="my-6 rounded-2xl border border-surface-border bg-surface-muted/70 p-6 text-center">
               <span className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
                 Your Position in Queue
               </span>
               <div className="my-2 flex items-baseline justify-center gap-1">
-                <span className="font-mono text-5xl sm:text-6xl font-black tracking-tight text-navy-700">
+                <span className="font-mono text-5xl sm:text-6xl font-black tracking-tight text-ink-primary">
                   #{state.position}
                 </span>
               </div>
@@ -188,7 +188,7 @@ export function WaitingRoomCard({
 
             {/* Accessible Progress Indicator */}
             <div className="my-6 space-y-2">
-              <div className="flex justify-between text-2xs font-semibold text-ink-secondary">
+              <div className="flex justify-between text-xs font-semibold text-ink-secondary">
                 <span>Advancing toward admission</span>
                 <span>{progressPercent}%</span>
               </div>
@@ -201,23 +201,23 @@ export function WaitingRoomCard({
                 className="h-2.5 w-full overflow-hidden rounded-full bg-surface-muted"
               >
                 <div
-                  className="h-full rounded-full bg-teal-500 transition-all duration-500 ease-out"
+                  className="h-full rounded-full bg-cobalt-500 transition-all duration-500 ease-out"
                   style={{ width: `${progressPercent}%` }}
                 />
               </div>
             </div>
 
             {/* Honest Wait-Time Estimation Box */}
-            <div className="my-6 rounded-xl border border-teal-100 bg-teal-50/50 p-4">
+            <div className="my-6 rounded-xl border border-cobalt-100 bg-cobalt-50/50 p-4">
               <div className="flex items-start gap-3">
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-teal-100 text-teal-700">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-cobalt-100 text-cobalt-600">
                   <Clock size={16} />
                 </div>
                 <div>
-                  <h4 className="text-xs font-bold text-teal-900">
+                  <h4 className="text-xs font-bold text-cobalt-800">
                     {hasEstimate ? `Estimated Wait: ${waitTimeDisplay}` : 'Estimated Wait Time'}
                   </h4>
-                  <p className="mt-1 text-xs text-teal-800 leading-relaxed">
+                  <p className="mt-1 text-xs text-cobalt-700 leading-relaxed">
                     {hasEstimate
                       ? 'Calculated dynamically from real-time checkout throughput. Your place will automatically advance.'
                       : 'Wait time is being estimated based on queue velocity and checkout speeds. We do not display artificial countdowns.'}
@@ -229,7 +229,7 @@ export function WaitingRoomCard({
             {/* Queue Instructions Notice */}
             <div className="rounded-xl border border-surface-border bg-surface-base p-4 text-xs text-ink-secondary">
               <div className="flex items-center gap-1.5 font-semibold text-ink-primary mb-1">
-                <ShieldCheck size={14} className="text-teal-600" />
+                <ShieldCheck size={14} className="text-cobalt-500" />
                 Fair Allocation & High-Demand Protection
               </div>
               <p className="leading-relaxed text-ink-muted">
@@ -260,7 +260,7 @@ export function WaitingRoomCard({
         {/* ── STATE 3: ADMITTED ── */}
         {state.status === 'ADMITTED' && (
           <section role="status" aria-live="assertive" className="text-center py-4">
-            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-teal-50 text-teal-600 shadow-inner">
+            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-cobalt-50 text-cobalt-500 shadow-inner">
               <CheckCircle2 size={36} />
             </div>
 
@@ -277,14 +277,14 @@ export function WaitingRoomCard({
             </p>
 
             {/* Admission Token Box & Disclaimer */}
-            <div className="my-6 mx-auto max-w-md rounded-xl border border-teal-200 bg-teal-50/60 p-4 text-left text-xs space-y-2">
-              <div className="flex items-center justify-between border-b border-teal-200/60 pb-2">
-                <span className="text-teal-800 font-medium">Admission Token</span>
-                <span className="font-mono font-bold text-navy-700 truncate max-w-[180px]">
+            <div className="my-6 mx-auto max-w-md rounded-xl border border-cobalt-200 bg-cobalt-50/60 p-4 text-left text-xs space-y-2">
+              <div className="flex items-center justify-between border-b border-cobalt-200/60 pb-2">
+                <span className="text-ink-secondary font-medium">Admission Token</span>
+                <span className="font-mono font-bold text-ink-primary truncate max-w-[180px]">
                   {state.admissionToken ?? state.queueToken}
                 </span>
               </div>
-              <p className="text-teal-900 text-2xs leading-relaxed">
+              <p className="text-ink-secondary text-xs leading-relaxed">
                 <strong>Important:</strong> Admission grants you entry to the booking flow and validates your Tatkal window.
                 Seat reservations are only confirmed once a seat is held and payment is completed.
               </p>
@@ -308,7 +308,7 @@ export function WaitingRoomCard({
         {/* ── STATE 4: EXPIRED ── */}
         {state.status === 'EXPIRED' && (
           <section role="status" aria-live="assertive" className="text-center py-6">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-50 text-amber-600">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-status-warning-bg text-status-warning-text">
               <AlertTriangle size={30} />
             </div>
 
@@ -338,7 +338,7 @@ export function WaitingRoomCard({
         {/* ── STATE 5: LEFT ── */}
         {state.status === 'LEFT' && (
           <section role="status" aria-live="polite" className="text-center py-6">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-ink-muted">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-surface-muted text-ink-muted">
               <LogOut size={28} />
             </div>
 

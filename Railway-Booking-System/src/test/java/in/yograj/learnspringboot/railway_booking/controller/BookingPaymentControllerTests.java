@@ -323,21 +323,22 @@ class BookingPaymentControllerTests {
     void simulatePaymentSuccess_returns200() throws Exception {
         PaymentResponseDTO responseDTO = new PaymentResponseDTO(
                 "SIM-SUCCESS-1", "RB-SIM-123", 99L, new BigDecimal("500.00"),
-                "SUCCESS", "CONFIRMED", "SIMULATED", "Simulated payment successful and booking confirmed",
+                "SUCCESS", "CONFIRMED", "SIMULATED_CARD", "Simulated payment successful and booking confirmed",
                 LocalDateTime.now()
         );
 
-        when(bookingService.processSimulatedPaymentSuccess(eq("RB-SIM-123"), eq("idemp-key-123"), eq("regular-user")))
+        when(bookingService.processSimulatedPaymentSuccess(
+                eq("RB-SIM-123"), eq("idemp-key-123"), eq("CARD"), eq("regular-user")))
                 .thenReturn(responseDTO);
 
         mockMvc.perform(post("/api/bookings/RB-SIM-123/simulated/success")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"idempotencyKey\": \"idemp-key-123\"}"))
+                        .content("{\"idempotencyKey\": \"idemp-key-123\", \"paymentMethod\": \"CARD\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.transactionRef").value("SIM-SUCCESS-1"))
                 .andExpect(jsonPath("$.paymentStatus").value("SUCCESS"))
                 .andExpect(jsonPath("$.bookingStatus").value("CONFIRMED"))
-                .andExpect(jsonPath("$.paymentMethod").value("SIMULATED"));
+                .andExpect(jsonPath("$.paymentMethod").value("SIMULATED_CARD"));
     }
 
     @Test
@@ -345,20 +346,21 @@ class BookingPaymentControllerTests {
     void simulatePaymentFailure_returns200() throws Exception {
         PaymentResponseDTO responseDTO = new PaymentResponseDTO(
                 "SIM-FAIL-1", "RB-SIM-123", 99L, new BigDecimal("500.00"),
-                "FAILED", "PENDING_PAYMENT", "SIMULATED", "Simulated payment failed: Card declined",
+                "FAILED", "PENDING_PAYMENT", "SIMULATED_NETBANKING", "Simulated payment failed: Card declined",
                 LocalDateTime.now()
         );
 
-        when(bookingService.processSimulatedPaymentFailure(eq("RB-SIM-123"), eq("idemp-fail-123"), eq("Card declined"), eq("regular-user")))
+        when(bookingService.processSimulatedPaymentFailure(
+                eq("RB-SIM-123"), eq("idemp-fail-123"), eq("Card declined"), eq("NETBANKING"), eq("regular-user")))
                 .thenReturn(responseDTO);
 
         mockMvc.perform(post("/api/bookings/RB-SIM-123/simulated/failure")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"idempotencyKey\": \"idemp-fail-123\", \"reason\": \"Card declined\"}"))
+                        .content("{\"idempotencyKey\": \"idemp-fail-123\", \"reason\": \"Card declined\", \"paymentMethod\": \"NETBANKING\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.transactionRef").value("SIM-FAIL-1"))
                 .andExpect(jsonPath("$.paymentStatus").value("FAILED"))
                 .andExpect(jsonPath("$.bookingStatus").value("PENDING_PAYMENT"))
-                .andExpect(jsonPath("$.paymentMethod").value("SIMULATED"));
+                .andExpect(jsonPath("$.paymentMethod").value("SIMULATED_NETBANKING"));
     }
 }

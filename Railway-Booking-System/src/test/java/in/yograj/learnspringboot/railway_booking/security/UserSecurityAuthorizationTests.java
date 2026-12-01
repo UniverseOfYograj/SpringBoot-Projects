@@ -10,6 +10,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.test.context.support.WithMockUser;
@@ -60,6 +61,9 @@ class UserSecurityAuthorizationTests {
     @Autowired
     private PasswordEncoder passwordEncoder;
 
+    @Autowired
+    private RegistrationRateLimiter registrationRateLimiter;
+
     private MockMvc mockMvc;
 
     private User regularUser1;
@@ -72,6 +76,7 @@ class UserSecurityAuthorizationTests {
                 .apply(SecurityMockMvcConfigurers.springSecurity())
                 .build();
 
+        registrationRateLimiter.resetAll();
         refreshTokenRepository.deleteAll();
         userRepository.deleteAll();
 
@@ -220,7 +225,7 @@ class UserSecurityAuthorizationTests {
     }
 
     @Test
-    void loginWithUsernameSucceedsAndReturnsTokens() throws Exception {
+    void loginWithUsernameSucceedsAndReturnsAccessTokenWithHttpOnlyCookie() throws Exception {
         String loginPayload = """
                 {
                     "username": "user1",
@@ -233,12 +238,21 @@ class UserSecurityAuthorizationTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.tokenType").value("Bearer"))
                 .andExpect(jsonPath("$.accessToken").isNotEmpty())
-                .andExpect(jsonPath("$.refreshToken").isNotEmpty())
-                .andExpect(jsonPath("$.message").value("Authentication successful"));
+                .andExpect(jsonPath("$.refreshToken").doesNotExist())
+                .andExpect(jsonPath("$.message").value("Authentication successful"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string(
+                        HttpHeaders.SET_COOKIE,
+                        org.hamcrest.Matchers.allOf(
+                                org.hamcrest.Matchers.containsString("railora_refresh_token="),
+                                org.hamcrest.Matchers.containsString("Path=/api/auth"),
+                                org.hamcrest.Matchers.containsString("HttpOnly"),
+                                org.hamcrest.Matchers.containsString("SameSite=Lax"),
+                                org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("Domain="))
+                        )));
     }
 
     @Test
-    void loginWithEmailSucceedsAndReturnsTokens() throws Exception {
+    void loginWithEmailSucceedsAndReturnsAccessTokenWithHttpOnlyCookie() throws Exception {
         String loginPayload = """
                 {
                     "username": "user1@example.com",
@@ -251,8 +265,11 @@ class UserSecurityAuthorizationTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.tokenType").value("Bearer"))
                 .andExpect(jsonPath("$.accessToken").isNotEmpty())
-                .andExpect(jsonPath("$.refreshToken").isNotEmpty())
-                .andExpect(jsonPath("$.message").value("Authentication successful"));
+                .andExpect(jsonPath("$.refreshToken").doesNotExist())
+                .andExpect(jsonPath("$.message").value("Authentication successful"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string(
+                        HttpHeaders.SET_COOKIE,
+                        org.hamcrest.Matchers.containsString("railora_refresh_token=")));
     }
 
     @Test

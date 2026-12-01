@@ -26,7 +26,7 @@ describe('Button component', () => {
     const { container } = render(<Button variant="accent">Accent</Button>);
     expect(container.firstChild).toBeDefined();
     const btn = screen.getByRole('button');
-    expect(btn.className).toContain('bg-teal-500');
+    expect(btn.className).toContain('bg-cobalt-500');
   });
 });
 

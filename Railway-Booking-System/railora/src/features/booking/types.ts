@@ -159,6 +159,38 @@ export interface BookingResponseDTO {
   distanceKm?: number;
 }
 
+export interface PublicPassengerDTO {
+  passengerNumber: number;
+  maskedName: string;
+  coachNumber?: string;
+  seatNumber?: number;
+  seatType?: string;
+  bookingStatus: string;
+}
+
+export interface PublicPnrResponseDTO {
+  pnr: string;
+  trainNumber: string;
+  trainName: string;
+  fromStationCode: string;
+  fromStationName: string;
+  toStationCode: string;
+  toStationName: string;
+  journeyDate: string;
+  departureTime: string;
+  arrivalTime: string;
+  coachNumber?: string;
+  coachType?: string;
+  seatNumber?: number;
+  seatType?: string;
+  bookingStatus: string;
+  passengers?: PublicPassengerDTO[];
+}
+
+export type PnrEnquiryPassengerDTO = PublicPassengerDTO | PassengerResponseDTO;
+
+export type PnrEnquiryResponseDTO = PublicPnrResponseDTO | BookingDetailResponseDTO;
+
 export interface BookingDetailResponseDTO {
   bookingId: number;
   bookingRef: string;
@@ -233,37 +265,6 @@ export interface SimulatedPaymentSummaryDTO {
   paymentStatus: string;
   holdExpiresAt: string | null;
   mode: string;
-}
-
-export interface PublicPassengerDTO {
-  passengerId?: number;
-  fullName: string;
-  age?: number;
-  gender?: string;
-  coachNumber?: string;
-  seatNumber?: number;
-  berthPreference?: string;
-  status?: string;
-}
-
-export interface PublicPnrResponseDTO {
-  pnr: string;
-  bookingRef: string;
-  trainNumber: string;
-  trainName: string;
-  fromStationCode: string;
-  fromStationName: string;
-  toStationCode: string;
-  toStationName: string;
-  journeyDate: string;
-  departureTime?: string;
-  arrivalTime?: string;
-  coachNumber?: string;
-  bookingStatus: string;
-  paymentStatus: string;
-  totalPassengers: number;
-  passengers: PublicPassengerDTO[];
-  createdAt: string;
 }
 
 export interface SimulatedPaymentRequestDTO {

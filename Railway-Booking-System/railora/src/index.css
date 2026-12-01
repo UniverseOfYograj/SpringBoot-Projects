@@ -1,12 +1,9 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+@import './styles/tokens.css';
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-/* -------------------------------------------------------
-   Base layer: typography, resets, accessibility defaults
-   ------------------------------------------------------- */
 @layer base {
   *,
   *::before,
@@ -15,84 +12,229 @@
   }
 
   html {
+    min-width: 320px;
+    background: rgb(var(--bg));
+    color: rgb(var(--ink));
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    scroll-behavior: smooth;
     font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+    scroll-behavior: smooth;
   }
 
   body {
-    @apply bg-surface-base text-ink-primary font-sans text-sm sm:text-base leading-normal;
+    min-width: 320px;
+    min-height: 100vh;
+    @apply bg-surface-base text-ink-primary font-sans text-base leading-normal;
   }
 
-  /* Accessible focus indicators for keyboard navigation */
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+  }
+
   :focus-visible {
-    outline: 2px solid #0F766E;
-    outline-offset: 2px;
-    border-radius: 4px;
+    outline: 2px solid rgb(var(--cobalt));
+    outline-offset: 3px;
   }
 
   :focus:not(:focus-visible) {
     outline: none;
   }
 
-  /* Dark background focus ring override */
-  .focus-ring-dark:focus-visible {
-    outline: 2px solid #2DD4BF;
-    outline-offset: 2px;
+  ::selection {
+    background: rgb(var(--cobalt-tint));
+    color: rgb(var(--ink));
   }
 
-  /* Respect system reduced-motion preference */
-  @media (prefers-reduced-motion: reduce) {
-    *,
-    *::before,
-    *::after {
-      animation-duration: 0.01ms !important;
-      animation-iteration-count: 1 !important;
-      transition-duration: 0.01ms !important;
-      scroll-behavior: auto !important;
-    }
-  }
-
-  /* Custom subtle scrollbar */
   ::-webkit-scrollbar {
     width: 8px;
     height: 8px;
   }
 
   ::-webkit-scrollbar-track {
-    background: #F1F5F9;
+    background: rgb(var(--sunken));
   }
 
   ::-webkit-scrollbar-thumb {
-    background: #CBD5E1;
-    border-radius: 4px;
-  }
-
-  ::-webkit-scrollbar-thumb:hover {
-    background: #94A3B8;
+    background: rgb(var(--ink-3) / 0.4);
+    border-radius: 999px;
   }
 }
 
-/* -------------------------------------------------------
-   Component layer: reusable design system utility classes
-   ------------------------------------------------------- */
 @layer components {
-  /* Interactive transition shorthand */
   .transition-interact {
-    @apply transition-all duration-[150ms] ease-out motion-reduce:transition-none;
+    @apply transition-colors duration-150 ease-out motion-reduce:transition-none;
   }
 
-  /* Surface card standard */
+  .button-spring {
+    @apply transition-transform duration-150 ease-out active:scale-[0.97] motion-reduce:transform-none;
+  }
+
+  .card-interactive {
+    @apply transition-[border-color,box-shadow,transform] duration-200 ease-out hover:-translate-y-0.5 hover:shadow-e2 active:translate-y-0 motion-reduce:transform-none;
+  }
+
+  .seat-interactive {
+    @apply transition-transform duration-150 ease-out active:scale-[0.98] motion-reduce:transform-none;
+  }
+
   .surface-card {
-    @apply bg-surface-card rounded-xl border border-surface-border shadow-card
-           transition-interact hover:shadow-card-hover;
+    @apply rounded-xl border border-surface-border bg-surface-card shadow-e1;
   }
 
-  /* Skip to content link (accessibility) */
   .skip-link {
-    @apply sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100]
-           focus:px-4 focus:py-2.5 focus:rounded-md focus:bg-navy-700 focus:text-white
-           focus:shadow-modal focus:ring-2 focus:ring-teal-400 focus:ring-offset-2;
+    @apply sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100]
+      focus:rounded-lg focus:bg-brand-navy focus:px-4 focus:py-3 focus:text-white
+      focus:shadow-e2 focus:ring-2 focus:ring-cobalt-500 focus:ring-offset-2;
+  }
+
+  .route-line {
+    position: relative;
+    height: 2px;
+    background: rgb(var(--line));
+  }
+
+  .route-line::before,
+  .route-line::after {
+    position: absolute;
+    top: 50%;
+    width: 9px;
+    height: 9px;
+    border: 2px solid rgb(var(--cobalt));
+    border-radius: 999px;
+    background: rgb(var(--surface));
+    content: '';
+    transform: translateY(-50%);
+  }
+
+  .route-line::before {
+    left: 0;
+  }
+
+  .route-line::after {
+    right: 0;
+    background: rgb(var(--cobalt));
+  }
+
+  .route-line-draw {
+    transform-origin: left center;
+    animation: route-line-draw 900ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+}
+
+@keyframes route-line-draw {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes rail-dash-move {
+  0% {
+    stroke-dashoffset: 0;
+  }
+  100% {
+    stroke-dashoffset: -56;
+  }
+}
+
+.animate-rail-dash {
+  animation: rail-dash-move 0.45s linear infinite;
+}
+
+@keyframes train-sway {
+  0%, 100% {
+    transform: translate(-50%, 0);
+  }
+  50% {
+    transform: translate(-50%, -1px);
+  }
+}
+
+.animate-train-kinetic {
+  animation: train-sway 0.22s ease-in-out infinite;
+}
+
+@keyframes track-rush {
+  0% {
+    background-position: 0 0;
+  }
+  100% {
+    background-position: -14px 0;
+  }
+}
+
+.animate-track-rush {
+  background-image: repeating-linear-gradient(90deg, #2dd4bf 0px, #2dd4bf 3px, transparent 3px, transparent 14px);
+  animation: track-rush 0.28s linear infinite;
+}
+
+@keyframes subtle-chug {
+  0%, 100% {
+    transform: translate(-50%, 0);
+  }
+  50% {
+    transform: translate(-50%, -1.5px);
+  }
+}
+
+.animate-subtle-chug {
+  animation: subtle-chug 0.3s ease-in-out infinite;
+}
+
+@keyframes steam-drift {
+  0% {
+    transform: translate(0, 0) scale(0.6);
+    opacity: 0.8;
+  }
+  100% {
+    transform: translate(-30px, -12px) scale(1.6);
+    opacity: 0;
+  }
+}
+
+.animate-steam-1 {
+  animation: steam-drift 0.8s ease-out infinite;
+}
+
+.animate-steam-2 {
+  animation: steam-drift 0.8s ease-out infinite 0.25s;
+}
+
+.animate-steam-3 {
+  animation: steam-drift 0.8s ease-out infinite 0.5s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 120ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 120ms !important;
+  }
+
+  .route-line-draw,
+  .animate-rail-dash,
+  .animate-train-kinetic,
+  .animate-track-rush,
+  .animate-subtle-chug,
+  .animate-steam-1,
+  .animate-steam-2,
+  .animate-steam-3 {
+    animation: none !important;
+    transform: none;
+  }
+}
+
+@media print {
+  body {
+    background: white !important;
+    color: black !important;
   }
 }

@@ -8,7 +8,7 @@ import { TrainCard } from '@/features/search/components/TrainCard';
 import { TrainList } from '@/features/search/components/TrainList';
 import { bookingApi } from '@/features/booking/api';
 import type { TrainSearchResponseDTO } from '@/features/search/types';
-import type { SeatAvailabilityDTO, TravelClassAvailabilityDTO } from '@/features/booking/types';
+import type { SeatAvailabilityDTO } from '@/features/booking/types';
 
 vi.mock('@/features/booking/api', () => ({
   bookingApi: {
@@ -99,7 +99,7 @@ describe('RAILORA STEP 12: Release Blocker Remediation Frontend Tests', () => {
         expect(matches.length).toBeGreaterThanOrEqual(1);
       });
 
-      expect(screen.getByText(/Demo Booking Unavailable for this Train\/Date/i)).toBeInTheDocument();
+      expect(screen.getByText(/Booking unavailable for this journey/i)).toBeInTheDocument();
     });
 
     it('falls back to safe generic error message when error has no response message', async () => {
@@ -126,14 +126,14 @@ describe('RAILORA STEP 12: Release Blocker Remediation Frontend Tests', () => {
   });
 
   describe('Fix 3: Timetable Disclosure in TrainCard', () => {
-    it('displays "Scheduled Timetable · Railora Demo Engine" and no "Verified Scheduled Timetable"', () => {
+    it('shows the direct service label without unsupported verification language', () => {
       render(
         <MemoryRouter>
           <TrainCard train={mockTrain} travelDate="2026-12-01" />
         </MemoryRouter>,
       );
 
-      expect(screen.getByText(/Scheduled Timetable · Railora Demo Engine/i)).toBeInTheDocument();
+      expect(screen.getAllByText('Direct service').length).toBeGreaterThanOrEqual(1);
       expect(screen.queryByText(/Verified Scheduled Timetable/i)).not.toBeInTheDocument();
     });
   });
@@ -155,22 +155,17 @@ describe('RAILORA STEP 12: Release Blocker Remediation Frontend Tests', () => {
         </MemoryRouter>,
       );
 
-      // Verify header meta disclosure
-      expect(screen.getByText(/Imported Timetable Dataset · Railora Engine/i)).toBeInTheDocument();
+      expect(screen.getByText(/Schedules for your selected route and date/i)).toBeInTheDocument();
       expect(screen.queryByText(/Showing official scheduled timetables/i)).not.toBeInTheDocument();
 
-      // Verify route-level demo inventory banner
       expect(
-        screen.getByText(/Railora Reservation Engine · Simulated Demo Inventory/i),
-      ).toBeInTheDocument();
-      expect(
-        screen.getByText(/Not an official IRCTC availability confirmation/i),
+        screen.getByText(/Seat availability and bookings are simulated for this demonstration and are not confirmed by IRCTC/i),
       ).toBeInTheDocument();
     });
   });
 
   describe('Fix 5: Fare Disclosure in SeatSelectionModal', () => {
-    it('labels synthetic dynamic fare calculations as Railora Demo Fare Quote with Estimated distance', async () => {
+    it('does not request protected fare details or invent prices for a signed-out traveler', async () => {
       const mockJourney = {
         journeyId: 42,
         trainId: 101,
@@ -232,54 +227,9 @@ describe('RAILORA STEP 12: Release Blocker Remediation Frontend Tests', () => {
         },
       ];
 
-      const mockClasses: TravelClassAvailabilityDTO[] = [
-        {
-          classCode: 'CC',
-          className: 'AC Chair Car',
-          totalSeats: 16,
-          availableSeats: 16,
-          heldSeats: 0,
-          bookedSeats: 0,
-          baseFare: 650,
-          coaches: [
-            {
-              coachId: 1,
-              coachNumber: 'C1',
-              coachType: 'CC',
-              totalSeats: 16,
-              availableSeats: 16,
-              heldSeats: 0,
-              bookedSeats: 0,
-              seats: mockSeats,
-            },
-          ],
-        },
-      ];
-
-      const mockFareQuote = {
-        journeyId: 42,
-        travelClass: 'CC',
-        className: 'AC Chair Car',
-        distanceKm: 700,
-        distanceSource: 'ESTIMATED_RUN_DURATION',
-        passengerCount: 1,
-        perPassengerFare: {
-          baseFare: 650,
-          reservationCharge: 40,
-          superfastCharge: 45,
-          tax: 36.75,
-          total: 771.75,
-        },
-        bookingTotal: 771.75,
-        currency: 'INR',
-        ratePerKm: 0.92,
-      };
-
       mockedBookingApi.getJourneys.mockResolvedValueOnce([mockJourney]);
       mockedBookingApi.getJourneyStops.mockResolvedValueOnce(mockStops);
-      mockedBookingApi.getJourneyClasses.mockResolvedValueOnce(mockClasses);
       mockedBookingApi.getJourneySeats.mockResolvedValueOnce(mockSeats);
-      mockedBookingApi.getFareQuote.mockResolvedValue(mockFareQuote);
 
       render(
         <MemoryRouter>
@@ -294,17 +244,11 @@ describe('RAILORA STEP 12: Release Blocker Remediation Frontend Tests', () => {
         </MemoryRouter>,
       );
 
-      // Verify the fare card shows "Railora Demo Fare Quote (CC • 700 km · Estimated)"
-      await waitFor(() => {
-        expect(
-          screen.getByText(/Railora Demo Fare Quote \(CC • 700 km · Estimated\):/i),
-        ).toBeInTheDocument();
-      });
-
-      // Verify the demo disclosure notice
-      expect(
-        screen.getByText(/Simulated fare calculated by Railora Demo Engine for demonstration purposes/i),
-      ).toBeInTheDocument();
+      expect(await screen.findByText('Sign in to view fare details and continue booking.')).toBeInTheDocument();
+      expect(mockedBookingApi.getJourneyClasses).not.toHaveBeenCalled();
+      expect(mockedBookingApi.getFareQuote).not.toHaveBeenCalled();
+      expect(screen.queryByText(/Demo fare estimate/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/₹\s?\d/)).not.toBeInTheDocument();
     });
   });
 });

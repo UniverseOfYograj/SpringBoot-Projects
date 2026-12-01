@@ -182,7 +182,6 @@ const testUser: UserResponse = {
 
 const testTokens: AuthResponse = {
   accessToken: 'valid-test-token',
-  refreshToken: 'valid-refresh-token',
   tokenType: 'Bearer',
   expiresIn: 3600,
   message: 'Success',
@@ -221,17 +220,17 @@ describe('Sprint 3: Complete Booking Discovery and Checkout UX Remediation', () 
   it('Scope 1: HomePage embeds the train search form directly in the hero section', () => {
     renderWithProviders(<HomePage />);
 
-    expect(screen.getByRole('heading', { name: /enterprise railway booking/i })).toBeInTheDocument();
-    expect(screen.getByLabelText(/origin station/i)).toBeInTheDocument();
-    expect(screen.getByLabelText(/destination station/i)).toBeInTheDocument();
-    expect(screen.getByLabelText(/travel date/i)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /know where you sit before you board/i })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'From' })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'To' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Travel date' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /search trains/i })).toBeInTheDocument();
   });
 
   // ─────────────────────────────────────────────────────────────
-  // SCOPE 2: Demo Journey Discovery Action
+  // SCOPE 2: Route Discovery
   // ─────────────────────────────────────────────────────────────
-  it('Scope 2: TrainSearchForm provides a one-click demo booking shortcut for Train 12301', () => {
+  it('Scope 2: TrainSearchForm provides a popular route suggestion', () => {
     const handleSearch = vi.fn();
     render(
       <TrainSearchForm
@@ -239,60 +238,37 @@ describe('Sprint 3: Complete Booking Discovery and Checkout UX Remediation', () 
       />,
     );
 
-    const demoButton = screen.getByRole('button', {
-      name: /try demo booking — train 12301 \| hwh → ndls \| 1 dec 2026/i,
-    });
-    expect(demoButton).toBeInTheDocument();
-
-    fireEvent.click(demoButton);
+    fireEvent.focus(screen.getByRole('combobox', { name: 'From' }));
+    fireEvent.click(screen.getByRole('option', { name: /Howrah → New Delhi/i }));
 
     expect(handleSearch).toHaveBeenCalledWith({
       from: 'HWH',
       to: 'NDLS',
-      date: '2026-12-01',
+      date: expect.any(String),
     });
   });
 
   // ─────────────────────────────────────────────────────────────
   // SCOPE 3: Journey Date and Inventory Clarity
   // ─────────────────────────────────────────────────────────────
-  it('Scope 3: When searching on a non-demo date, TrainCard clearly indicates run not scheduled and offers Switch to 1 Dec 2026', () => {
-    const handleSelectDate = vi.fn();
-
+  it('Scope 3: TrainCard clearly indicates that booking is unavailable for the selected date', () => {
     render(
       <TrainCard
         train={sampleTrain12301}
         travelDate="2026-11-12"
         journey={null}
         isTimetableOnly={true}
-        onSelectDate={handleSelectDate}
       />,
     );
 
-    // Timetable Only badge
-    expect(screen.getByText('Timetable Only')).toBeInTheDocument();
-
-    // 3 states communicated
+    expect(screen.getByText('Schedule only')).toBeInTheDocument();
     expect(
-      screen.getByText(/no scheduled operational run on 2026-11-12/i),
+      screen.getByText('Booking is not available for this service on the selected date.'),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText(/timetable active • run not scheduled • seats unavailable/i),
-    ).toBeInTheDocument();
-
-    // Single click switch action
-    const switchButton = screen.getByRole('button', {
-      name: /switch to 1 dec 2026 \(demo run\)/i,
-    });
-    expect(switchButton).toBeInTheDocument();
-
-    fireEvent.click(switchButton);
-    expect(handleSelectDate).toHaveBeenCalledWith('2026-12-01');
+    expect(screen.queryByText(/Switch to 1 Dec 2026/i)).not.toBeInTheDocument();
   });
 
-  it('Scope 3: TrainList banner displays Switch to 1 Dec 2026 button on non-demo dates', () => {
-    const handleSelectDate = vi.fn();
-
+  it('Scope 3: TrainList discloses simulated availability without suggesting a hard-coded demo date', () => {
     render(
       <TrainList
         trains={[sampleTrain12301]}
@@ -303,17 +279,12 @@ describe('Sprint 3: Complete Booking Discovery and Checkout UX Remediation', () 
         travelDate="2026-11-12"
         fromCode="HWH"
         toCode="NDLS"
-        onSelectDate={handleSelectDate}
       />,
     );
 
-    const switchButtons = screen.getAllByRole('button', {
-      name: /switch to 1 dec 2026 \(demo run\)/i,
-    });
-    expect(switchButtons.length).toBeGreaterThanOrEqual(1);
-
-    fireEvent.click(switchButtons[0]);
-    expect(handleSelectDate).toHaveBeenCalledWith('2026-12-01');
+    expect(screen.getByText('Demonstration booking service')).toBeInTheDocument();
+    expect(screen.getByText(/Seat availability and bookings are simulated/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Switch to 1 Dec 2026/i)).not.toBeInTheDocument();
   });
 
   // ─────────────────────────────────────────────────────────────

@@ -3,6 +3,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import Header from '@/components/layout/Header';
+import { ThemeProvider } from '@/components/ui/ThemeProvider';
 import BookingsPage from '@/pages/BookingsPage';
 import { AuthProvider } from '@/features/auth/AuthContext';
 import { clearSession, setSession } from '@/features/auth/session';
@@ -78,7 +79,6 @@ const testUser: UserResponse = {
 
 const testTokens: AuthResponse = {
   accessToken: 'valid-test-token',
-  refreshToken: 'valid-refresh-token',
   tokenType: 'Bearer',
   expiresIn: 3600,
   message: 'Success',
@@ -91,16 +91,18 @@ function renderWithProviders(initialEntry = '/bookings') {
 
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={[initialEntry]}>
-        <AuthProvider>
-          <Routes>
-            <Route path={ROUTES.BOOKINGS} element={<BookingsPage />} />
-            <Route path={ROUTES.PNR} element={<BookingsPage />} />
-            <Route path={ROUTES.SEARCH} element={<div>Search Trains Target Page</div>} />
-            <Route path={ROUTES.LOGIN} element={<div>Login Target Page</div>} />
-          </Routes>
-        </AuthProvider>
-      </MemoryRouter>
+      <ThemeProvider>
+        <MemoryRouter initialEntries={[initialEntry]}>
+          <AuthProvider>
+            <Routes>
+              <Route path={ROUTES.BOOKINGS} element={<BookingsPage />} />
+              <Route path={ROUTES.PNR} element={<BookingsPage />} />
+              <Route path={ROUTES.SEARCH} element={<div>Search Trains Target Page</div>} />
+              <Route path={ROUTES.LOGIN} element={<div>Login Target Page</div>} />
+            </Routes>
+          </AuthProvider>
+        </MemoryRouter>
+      </ThemeProvider>
     </QueryClientProvider>,
   );
 }
@@ -143,8 +145,8 @@ describe('Sprint 1 Critical UX Remediation — Automated Verification', () => {
     it('allows unauthenticated users to switch from My Bookings tab to PNR Status tab', async () => {
       renderWithProviders('/bookings');
 
-      // Initially on history tab: shows the sign-in prompt for My Bookings
-      expect(screen.getByRole('heading', { name: /sign in to view your bookings/i })).toBeInTheDocument();
+      // Initially on history tab: shows the sign-in prompt for My Bookings after hydration
+      expect(await screen.findByRole('heading', { name: /sign in to view your bookings/i })).toBeInTheDocument();
 
       // The tab navigation is still fully available
       const pnrTab = screen.getByRole('tab', { name: /pnr status enquiry/i });
@@ -159,7 +161,22 @@ describe('Sprint 1 Critical UX Remediation — Automated Verification', () => {
     });
 
     it('executes PNR enquiry and displays booking details when valid 10-digit PNR is submitted', async () => {
-      mockedBookingApi.getBookingByPnr.mockResolvedValueOnce(samplePnrBooking);
+      mockedBookingApi.getBookingByPnr.mockResolvedValueOnce({
+        pnr: samplePnrBooking.pnr || '9847291842',
+        trainNumber: samplePnrBooking.trainNumber,
+        trainName: samplePnrBooking.trainName,
+        fromStationCode: samplePnrBooking.fromStationCode,
+        fromStationName: samplePnrBooking.fromStationName,
+        toStationCode: samplePnrBooking.toStationCode,
+        toStationName: samplePnrBooking.toStationName,
+        journeyDate: samplePnrBooking.journeyDate,
+        departureTime: samplePnrBooking.departureTime,
+        arrivalTime: samplePnrBooking.arrivalTime,
+        coachNumber: samplePnrBooking.coachNumber,
+        seatNumber: samplePnrBooking.seatNumber,
+        seatType: samplePnrBooking.seatType,
+        bookingStatus: samplePnrBooking.bookingStatus,
+      });
 
       renderWithProviders('/pnr');
 
@@ -175,7 +192,6 @@ describe('Sprint 1 Critical UX Remediation — Automated Verification', () => {
       expect(await screen.findByText(/pnr: 9847291842/i)).toBeInTheDocument();
       expect(screen.getByText('12301 — Howrah Rajdhani Express')).toBeInTheDocument();
       expect(screen.getByText('CONFIRMED')).toBeInTheDocument();
-      expect(screen.getByText('SUCCESS')).toBeInTheDocument();
       expect(screen.getByText('HWH')).toBeInTheDocument();
       expect(screen.getByText('NDLS')).toBeInTheDocument();
       expect(screen.getByText('A1 / #1')).toBeInTheDocument();
@@ -205,43 +221,46 @@ describe('Sprint 1 Critical UX Remediation — Automated Verification', () => {
   });
 
   describe('Scope B — Header Navigation Contrast and Legibility', () => {
-    it('renders Header with solid high-contrast brand navy background', () => {
+    it('renders Header with the warm surface background', () => {
       render(
         <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-          <MemoryRouter initialEntries={['/search']}>
-            <AuthProvider>
-              <Header />
-            </AuthProvider>
-          </MemoryRouter>
+          <ThemeProvider>
+            <MemoryRouter initialEntries={['/search']}>
+              <AuthProvider>
+                <Header />
+              </AuthProvider>
+            </MemoryRouter>
+          </ThemeProvider>
         </QueryClientProvider>,
       );
 
       const header = screen.getByRole('banner');
       expect(header).toBeInTheDocument();
 
-      // Verify header has solid navy-700 background (NOT broken /98 opacity modifier)
-      expect(header.className).toContain('bg-navy-700');
-      expect(header.className).not.toContain('/98');
+      expect(header.className).toContain('bg-surface-base/95');
+      expect(header.className).toContain('border-surface-border');
     });
 
-    it('provides high-contrast text and links in navigation bar', () => {
+    it('clearly marks the active navigation link', () => {
       render(
         <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-          <MemoryRouter initialEntries={['/pnr']}>
-            <AuthProvider>
-              <Header />
-            </AuthProvider>
-          </MemoryRouter>
+          <ThemeProvider>
+            <MemoryRouter initialEntries={['/pnr']}>
+              <AuthProvider>
+                <Header />
+              </AuthProvider>
+            </MemoryRouter>
+          </ThemeProvider>
         </QueryClientProvider>,
       );
 
-      const pnrLink = screen.getByRole('link', { name: /pnr status/i });
+      const pnrLink = screen.getByRole('link', { name: 'PNR' });
       expect(pnrLink).toBeInTheDocument();
       expect(pnrLink).toHaveAttribute('href', '/pnr');
 
-      // Active tab highlighting on /pnr
-      expect(pnrLink.className).toContain('bg-white/20');
-      expect(pnrLink.className).toContain('text-white');
+      expect(pnrLink).toHaveAttribute('aria-current', 'page');
+      expect(pnrLink.className).toContain('border-cobalt-500');
+      expect(pnrLink.className).toContain('text-ink-primary');
     });
   });
 });

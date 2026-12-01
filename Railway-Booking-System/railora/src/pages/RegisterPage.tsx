@@ -1,12 +1,14 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowRight, ShieldCheck, Train } from 'lucide-react';
+import { ArrowRight, Train } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { AuthApiError, authApi } from '@/features/auth/api';
+import { getSafeRedirectPath } from '@/features/auth/redirect';
 import type { RegistrationDetails } from '@/features/auth/types';
 import { ROUTES } from '@/lib/constants';
+import { Container } from '@/components/layout/Container';
 
 type RegistrationErrors = Partial<Record<keyof RegistrationDetails, string>>;
 
@@ -21,7 +23,7 @@ const emptyFields: RegistrationDetails = {
 export default function RegisterPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const redirectParam = searchParams.get('redirect');
+  const safeRedirect = getSafeRedirectPath(searchParams.get('redirect'), '');
   const submitting = useRef(false);
   const [fields, setFields] = useState(emptyFields);
   const [errors, setErrors] = useState<RegistrationErrors>({});
@@ -66,8 +68,11 @@ export default function RegisterPage() {
         phoneNumber: fields.phoneNumber.trim(),
       });
       navigate(
-        `${ROUTES.LOGIN}${redirectParam ? `?redirect=${encodeURIComponent(redirectParam)}` : ''}`,
-        { replace: true, state: { registered: true, redirect: redirectParam } },
+        `${ROUTES.LOGIN}${safeRedirect ? `?redirect=${encodeURIComponent(safeRedirect)}` : ''}`,
+        {
+          replace: true,
+          state: { registered: true, ...(safeRedirect ? { redirect: safeRedirect } : {}) },
+        },
       );
     } catch (error) {
       setFormError(
@@ -88,34 +93,29 @@ export default function RegisterPage() {
   }
 
   return (
-    <section className="relative overflow-hidden bg-surface-base px-4 py-10 sm:px-6 sm:py-14">
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-64 bg-gradient-to-b from-teal-50 to-transparent" />
-      <div className="relative mx-auto grid max-w-5xl items-center gap-10 lg:grid-cols-[1fr_480px]">
+    <section className="bg-surface-base py-10 sm:py-14">
+      <Container className="grid items-center gap-10 lg:grid-cols-[minmax(0,1fr)_440px]">
         <div className="hidden lg:block">
-          <div className="mb-5 inline-flex h-12 w-12 items-center justify-center rounded-xl bg-navy-700 text-white shadow-card">
+          <div className="mb-5 inline-flex h-12 w-12 items-center justify-center rounded-card bg-brand-navy text-white shadow-e1">
             <Train size={23} aria-hidden="true" />
           </div>
-          <p className="text-sm font-semibold uppercase tracking-[0.16em] text-teal-700">
+          <p className="text-sm font-semibold uppercase tracking-[0.14em] text-cobalt-600">
             Travel made simpler
           </p>
-          <h1 className="mt-3 max-w-lg text-4xl font-bold tracking-tight text-navy-700">
+          <h2 className="mt-3 max-w-lg font-serif text-4xl leading-tight text-ink-primary">
             Start your Railora journey.
-          </h1>
+          </h2>
           <p className="mt-4 max-w-md text-base leading-relaxed text-ink-muted">
             Create your account to make it easier to plan and manage your railway journeys.
           </p>
-          <div className="mt-8 flex items-center gap-2 text-sm text-ink-secondary">
-            <ShieldCheck size={17} className="text-teal-600" aria-hidden="true" />
-            Your account details stay protected
-          </div>
         </div>
 
-        <Card className="w-full shadow-modal">
+        <Card className="w-full shadow-e2">
           <CardHeader className="border-b-0 px-6 pb-0 pt-7 sm:px-8 sm:pt-8">
-            <div className="mb-5 flex h-10 w-10 items-center justify-center rounded-lg bg-teal-50 text-teal-700 lg:hidden">
+            <div className="mb-5 flex h-10 w-10 items-center justify-center rounded-lg bg-cobalt-50 text-cobalt-600 lg:hidden">
               <Train size={20} aria-hidden="true" />
             </div>
-            <CardTitle className="text-2xl">Create your account</CardTitle>
+            <CardTitle as="h1" className="font-serif text-3xl">Create your account</CardTitle>
             <CardDescription className="mt-2 text-sm">
               A few details are all you need to get started.
             </CardDescription>
@@ -189,15 +189,15 @@ export default function RegisterPage() {
             <p className="mt-6 text-center text-sm text-ink-muted">
               Already have an account?{' '}
               <Link
-                to={`${ROUTES.LOGIN}${redirectParam ? `?redirect=${encodeURIComponent(redirectParam)}` : ''}`}
-                className="font-semibold text-teal-700 underline-offset-4 hover:underline focus-visible:rounded-sm"
+                to={`${ROUTES.LOGIN}${safeRedirect ? `?redirect=${encodeURIComponent(safeRedirect)}` : ''}`}
+                className="font-semibold text-cobalt-600 underline-offset-4 hover:underline focus-visible:rounded-sm"
               >
                 Sign in
               </Link>
             </p>
           </CardContent>
         </Card>
-      </div>
+      </Container>
     </section>
   );
 }

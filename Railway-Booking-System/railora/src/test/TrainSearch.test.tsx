@@ -1,6 +1,7 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, renderHook, screen, fireEvent, waitFor } from '@testing-library/react';
+import { within } from '@testing-library/dom';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -15,6 +16,9 @@ import {
   validateTravelDate,
   calculateDuration,
   formatTimeString,
+  formatTravelDate,
+  getTimeOfDay,
+  shiftTravelDate,
 } from '@/features/search/utils';
 import type { TrainSearchResponseDTO } from '@/features/search/types';
 import * as api from '@/features/search/api';
@@ -126,7 +130,14 @@ describe('Train Search — Utility Functions', () => {
       const todayStr = `${yyyy}-${mm}-${dd}`;
 
       expect(validateTravelDate(todayStr)).toBeNull();
-      expect(validateTravelDate('2099-12-31')).toBeNull();
+      const latestDate = new Date();
+      latestDate.setDate(latestDate.getDate() + 60);
+      const latestDateString = `${latestDate.getFullYear()}-${String(latestDate.getMonth() + 1).padStart(2, '0')}-${String(latestDate.getDate()).padStart(2, '0')}`;
+      expect(validateTravelDate(latestDateString)).toBeNull();
+      latestDate.setDate(latestDate.getDate() + 1);
+      const outOfRangeDate = `${latestDate.getFullYear()}-${String(latestDate.getMonth() + 1).padStart(2, '0')}-${String(latestDate.getDate()).padStart(2, '0')}`;
+      expect(validateTravelDate(outOfRangeDate)).toBe('Travel date must be within the next 60 days');
+      expect(validateTravelDate('2026-02-31')).toBe('Invalid travel date');
     });
   });
 
@@ -164,6 +175,30 @@ describe('Train Search — Utility Functions', () => {
       expect(formatTimeString(undefined)).toBe('--:--');
     });
   });
+
+  describe('time filters and date navigation', () => {
+    it('classifies timetable times and rejects malformed values', () => {
+      expect(getTimeOfDay('05:59:00')).toBe('early-morning');
+      expect(getTimeOfDay('06:00')).toBe('morning');
+      expect(getTimeOfDay('16:59')).toBe('afternoon');
+      expect(getTimeOfDay('17:00:00')).toBe('evening');
+      expect(getTimeOfDay('24:00')).toBeNull();
+      expect(getTimeOfDay(null)).toBeNull();
+    });
+
+    it('shifts local travel dates within the existing booking window', () => {
+      const today = new Date();
+      const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+      const tomorrow = new Date(today);
+      tomorrow.setDate(tomorrow.getDate() + 1);
+      const tomorrowKey = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}`;
+
+      expect(shiftTravelDate(todayKey, -1)).toBeNull();
+      expect(shiftTravelDate(todayKey, 1)).toBe(tomorrowKey);
+      expect(shiftTravelDate('invalid', 1)).toBeNull();
+      expect(formatTravelDate(tomorrowKey)).toContain(tomorrow.getFullYear().toString());
+    });
+  });
 });
 
 describe('TrainSearchForm Component', () => {
@@ -172,8 +207,8 @@ describe('TrainSearchForm Component', () => {
       <TrainSearchForm onSearch={vi.fn()} />
     );
 
-    expect(screen.getByLabelText(/^Origin Station/i)).toBeInTheDocument();
-    expect(screen.getByLabelText(/^Destination Station/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/^From/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/^To/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/^Travel Date/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Search Trains/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Swap origin and destination/i })).toBeInTheDocument();
@@ -192,18 +227,17 @@ describe('TrainSearchForm Component', () => {
   });
 
   it('rejects identical origin and destination station codes', async () => {
-    const user = userEvent.setup();
     const handleSearch = vi.fn();
     render(<TrainSearchForm onSearch={handleSearch} />);
 
-    const fromInput = screen.getByLabelText(/^Origin Station/i);
-    const toInput = screen.getByLabelText(/^Destination Station/i);
+    const fromInput = screen.getByRole('combobox', { name: 'From' });
+    const toInput = screen.getByRole('combobox', { name: 'To' });
 
-    await user.type(fromInput, 'NDLS');
-    await user.type(toInput, 'NDLS');
+    fireEvent.change(fromInput, { target: { value: 'NDLS' } });
+    fireEvent.change(toInput, { target: { value: 'NDLS' } });
 
     const submitBtn = screen.getByRole('button', { name: /Search Trains/i });
-    await user.click(submitBtn);
+    fireEvent.click(submitBtn);
 
     expect(handleSearch).not.toHaveBeenCalled();
     expect(
@@ -215,26 +249,25 @@ describe('TrainSearchForm Component', () => {
     const user = userEvent.setup();
     render(<TrainSearchForm initialFrom="HWH" initialTo="NDLS" onSearch={vi.fn()} />);
 
-    const fromInput = screen.getByLabelText(/^Origin Station/i) as HTMLInputElement;
-    const toInput = screen.getByLabelText(/^Destination Station/i) as HTMLInputElement;
+    const fromInput = screen.getByLabelText(/^From/i) as HTMLInputElement;
+    const toInput = screen.getByLabelText(/^To/i) as HTMLInputElement;
 
-    expect(fromInput.value).toBe('HWH');
-    expect(toInput.value).toBe('NDLS');
+    expect(fromInput.value).toBe('Howrah Jn · HWH');
+    expect(toInput.value).toBe('New Delhi · NDLS');
 
     const swapBtn = screen.getByRole('button', { name: /Swap origin and destination/i });
     await user.click(swapBtn);
 
-    expect(fromInput.value).toBe('NDLS');
-    expect(toInput.value).toBe('HWH');
+    expect(fromInput.value).toBe('New Delhi · NDLS');
+    expect(toInput.value).toBe('Howrah Jn · HWH');
   });
 
   it('selects a popular route pill and submits search', async () => {
-    const user = userEvent.setup();
     const handleSearch = vi.fn();
     render(<TrainSearchForm onSearch={handleSearch} />);
 
-    const routePill = screen.getByRole('button', { name: /Howrah → New Delhi/i });
-    await user.click(routePill);
+    fireEvent.focus(screen.getByRole('combobox', { name: 'From' }));
+    fireEvent.click(screen.getByRole('option', { name: /Howrah → New Delhi/i }));
 
     expect(handleSearch).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -247,11 +280,14 @@ describe('TrainSearchForm Component', () => {
   it('rejects past travel date and prevents search submission', async () => {
     const user = userEvent.setup();
     const handleSearch = vi.fn();
-    render(<TrainSearchForm initialFrom="HWH" initialTo="NDLS" onSearch={handleSearch} />);
-
-    const dateInput = screen.getByLabelText(/^Travel Date/i);
-    await user.clear(dateInput);
-    await user.type(dateInput, '2020-01-01');
+    render(
+      <TrainSearchForm
+        initialFrom="HWH"
+        initialTo="NDLS"
+        initialDate="2020-01-01"
+        onSearch={handleSearch}
+      />,
+    );
 
     const submitBtn = screen.getByRole('button', { name: /Search Trains/i });
     await user.click(submitBtn);
@@ -266,11 +302,11 @@ describe('TrainSearchForm Component', () => {
     render(<TrainSearchForm onSearch={handleSearch} />);
 
     // Click "Train Number or Name" tab
-    const queryModeBtn = screen.getByRole('button', { name: /Train Number or Name/i });
+    const queryModeBtn = screen.getByRole('button', { name: /Train name or number/i });
     await user.click(queryModeBtn);
 
     // Enter train query
-    const queryInput = screen.getByLabelText(/Train Number or Name/i);
+    const queryInput = screen.getByLabelText(/Train name or number/i);
     await user.type(queryInput, '12301');
 
     const submitBtn = screen.getByRole('button', { name: /Search Trains/i });
@@ -289,16 +325,16 @@ describe('TrainSearchForm Component', () => {
     render(<TrainSearchForm onSearch={handleSearch} />);
 
     // Switch to query mode
-    await user.click(screen.getByRole('button', { name: /Train Number or Name/i }));
+    await user.click(screen.getByRole('button', { name: /Train name or number/i }));
 
-    const queryInput = screen.getByLabelText(/Train Number or Name/i);
+    const queryInput = screen.getByLabelText(/Train name or number/i);
     await user.type(queryInput, '1');
 
     const submitBtn = screen.getByRole('button', { name: /Search Trains/i });
     await user.click(submitBtn);
 
     expect(handleSearch).not.toHaveBeenCalled();
-    expect(screen.getByText(/Please enter at least 2 characters/i)).toBeInTheDocument();
+    expect(screen.getByText(/Enter at least 2 characters/i)).toBeInTheDocument();
   });
 });
 
@@ -324,7 +360,7 @@ describe('TrainCard Component', () => {
     expect(screen.getByText('+1 Day')).toBeInTheDocument();
 
     // Travel Date context
-    expect(screen.getByText(/Target: 2026-11-01/i)).toBeInTheDocument();
+    expect(screen.getByText(/Journey date: 2026-11-01/i)).toBeInTheDocument();
 
     // Stage 5 seat selection button is active and enabled
     expect(screen.getByRole('button', { name: /Book Seats|Select seats/i })).toBeEnabled();
@@ -343,7 +379,7 @@ describe('TrainList Component', () => {
     );
 
     expect(screen.getByText(/Ready to explore train schedules/i)).toBeInTheDocument();
-    expect(screen.getByText(/Real Timetable/i)).toBeInTheDocument();
+    expect(screen.getByText(/Choose your origin, destination and travel date/i)).toBeInTheDocument();
   });
 
   it('renders loading skeletons and live region when loading', () => {
@@ -423,6 +459,57 @@ describe('TrainList Component', () => {
     expect(screen.getByLabelText(/Found 2 direct trains from HWH to NDLS/i)).toBeInTheDocument();
     expect(screen.getByText('HOWRAH RAJDHANI')).toBeInTheDocument();
     expect(screen.getByText('KOLKATA RAJDHANI')).toBeInTheDocument();
+  });
+
+  it('filters only by timetable departure and arrival time and can clear filters', () => {
+    render(
+      <TrainList
+        trains={[MOCK_TRAINS[0], { ...MOCK_TRAINS[1], fromDepartureTime: '11:05:00' }]}
+        isLoading={false}
+        isError={false}
+        hasSearched={true}
+        fromCode="HWH"
+        toCode="NDLS"
+        onRetry={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Filters' }));
+    const departureGroup = screen.getByRole('group', { name: 'Departure time' });
+    fireEvent.click(within(departureGroup).getByLabelText(/Afternoon/));
+
+    expect(screen.getByText('HOWRAH RAJDHANI')).toBeInTheDocument();
+    expect(screen.queryByText('KOLKATA RAJDHANI')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Filters, 1 active' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear all filters' }));
+    expect(screen.getByText('KOLKATA RAJDHANI')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Filters' })).toBeInTheDocument();
+  });
+
+  it('shows the selected date and navigates to the next valid day', () => {
+    const date = new Date();
+    date.setDate(date.getDate() + 1);
+    const travelDate = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+    const onDateChange = vi.fn();
+
+    render(
+      <TrainList
+        trains={MOCK_TRAINS}
+        isLoading={false}
+        isError={false}
+        hasSearched={true}
+        fromCode="HWH"
+        toCode="NDLS"
+        travelDate={travelDate}
+        onDateChange={onDateChange}
+        onRetry={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText(formatTravelDate(travelDate))).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Next day' }));
+    expect(onDateChange).toHaveBeenCalledWith(shiftTravelDate(travelDate, 1));
   });
 
   it('renders validation error alert instead of false empty state when validationError is passed', () => {

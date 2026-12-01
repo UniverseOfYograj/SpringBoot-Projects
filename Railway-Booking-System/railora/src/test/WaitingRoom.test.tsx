@@ -779,7 +779,7 @@ describe('Virtual Waiting Room (VWR) Feature', () => {
       );
 
       expect(screen.getByText(/No Tatkal Train Selected/i)).toBeDefined();
-      expect(screen.getByRole('button', { name: /search trains for tatkal/i })).toBeDefined();
+      expect(screen.getByRole('button', { name: /search trains/i })).toBeDefined();
     });
 
     it('WaitingRoomPage loads train from query params and enters queue', async () => {

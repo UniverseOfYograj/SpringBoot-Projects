@@ -2,6 +2,8 @@ package in.yograj.learnspringboot.railway_booking.controller;
 
 import in.yograj.learnspringboot.railway_booking.dto.BookingDetailResponseDTO;
 import in.yograj.learnspringboot.railway_booking.dto.PageResponseDTO;
+import in.yograj.learnspringboot.railway_booking.dto.PassengerResponseDTO;
+import in.yograj.learnspringboot.railway_booking.dto.PublicPnrResponseDTO;
 import in.yograj.learnspringboot.railway_booking.exception.BadRequestException;
 import in.yograj.learnspringboot.railway_booking.exception.ResourceNotFoundException;
 import in.yograj.learnspringboot.railway_booking.integration.githubdata.GitHubRailwayDataImportService;
@@ -273,16 +275,28 @@ class BookingQueryControllerTests {
 
     @Test
     void getBookingByPnr_unauthenticated_returns200AndDetailResponse() throws Exception {
-        BookingDetailResponseDTO dto = sampleDetail("RB-PNR-001", "passenger1", "1234567890");
-        when(bookingService.getBookingByPnr("1234567890", null)).thenReturn(dto);
+        PublicPnrResponseDTO dto = new PublicPnrResponseDTO(
+                "1234567890", "12951", "Rajdhani Express", "NDLS", "New Delhi",
+                "BCT", "Mumbai Central", LocalDate.now().plusDays(2),
+                LocalTime.of(16, 55), LocalTime.of(8, 35), "CONFIRMED",
+                List.of(new PublicPnrResponseDTO.PublicPassengerDTO(
+                        1, "A**** R***", "B1", 12, "SECOND_SEATING", "CONFIRMED")));
+        when(bookingService.getPublicPnr("1234567890")).thenReturn(dto);
 
         mockMvc.perform(get("/api/bookings/pnr/1234567890")
                         .accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.pnr").value("1234567890"))
-                .andExpect(jsonPath("$.bookingRef").value("RB-PNR-001"))
                 .andExpect(jsonPath("$.trainNumber").value("12951"))
-                .andExpect(jsonPath("$.bookingStatus").value("CONFIRMED"));
+                .andExpect(jsonPath("$.bookingStatus").value("CONFIRMED"))
+                .andExpect(jsonPath("$.passengers[0].maskedName").value("A**** R***"))
+                .andExpect(jsonPath("$.bookingRef").doesNotExist())
+                .andExpect(jsonPath("$.userId").doesNotExist())
+                .andExpect(jsonPath("$.username").doesNotExist())
+                .andExpect(jsonPath("$.amount").doesNotExist())
+                .andExpect(jsonPath("$.paymentStatus").doesNotExist())
+                .andExpect(jsonPath("$.passengers[0].age").doesNotExist())
+                .andExpect(jsonPath("$.passengers[0].gender").doesNotExist());
     }
 
     @Test
@@ -340,5 +354,70 @@ class BookingQueryControllerTests {
                 .andExpect(jsonPath("$.status").value(400))
                 .andExpect(jsonPath("$.error").value("Bad Request"))
                 .andExpect(jsonPath("$.message").value("PNR must be exactly 10 digits"));
+    }
+
+    @Test
+    @WithMockUser(username = "passenger1", roles = {"USER"})
+    void getBookingByPnr_authenticatedOwner_returnsFullPassengerNames() throws Exception {
+        BookingDetailResponseDTO dto = sampleDetailWithPassenger("RB-PNR-OWN", 55L, "passenger1", "1234567890", "Priya Nair");
+        when(bookingService.getBookingByPnr("1234567890", "passenger1")).thenReturn(dto);
+
+        mockMvc.perform(get("/api/bookings/pnr/1234567890")
+                        .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.passengers[0].fullName").value("Priya Nair"))
+                .andExpect(jsonPath("$.passengers[0].maskedName").doesNotExist());
+    }
+
+    @Test
+    @WithMockUser(username = "admin_user", roles = {"ADMIN"})
+    void getBookingByPnr_adminUser_returnsFullPassengerNames() throws Exception {
+        BookingDetailResponseDTO dto = sampleDetailWithPassenger("RB-PNR-ADM", 55L, "passenger1", "9876543210", "Arjun Mehta");
+        when(bookingService.getBookingByPnr("9876543210", "admin_user")).thenReturn(dto);
+
+        mockMvc.perform(get("/api/bookings/pnr/9876543210")
+                        .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.passengers[0].fullName").value("Arjun Mehta"))
+                .andExpect(jsonPath("$.passengers[0].maskedName").doesNotExist());
+    }
+
+    @Test
+    @WithMockUser(username = "other_user", roles = {"USER"})
+    void getBookingByPnr_authenticatedNonOwner_returnsSanitizedPublicPnr() throws Exception {
+        BookingDetailResponseDTO sanitized = sampleDetailWithPassenger("RB-PNR-PRI", null, null, "1234567890", "P**** N***");
+        PublicPnrResponseDTO publicDto = new PublicPnrResponseDTO(
+                "1234567890", "12951", "Rajdhani Express", "NDLS", "New Delhi",
+                "BCT", "Mumbai Central", LocalDate.now().plusDays(2),
+                LocalTime.of(16, 55), LocalTime.of(8, 35), "CONFIRMED",
+                List.of(new PublicPnrResponseDTO.PublicPassengerDTO(
+                        1, "P**** N***", "B1", 12, "WINDOW", "CONFIRMED")));
+
+        when(bookingService.getBookingByPnr("1234567890", "other_user")).thenReturn(sanitized);
+        when(bookingService.getPublicPnr("1234567890")).thenReturn(publicDto);
+
+        mockMvc.perform(get("/api/bookings/pnr/1234567890")
+                        .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.passengers[0].maskedName").value("P**** N***"))
+                .andExpect(jsonPath("$.passengers[0].fullName").doesNotExist())
+                .andExpect(jsonPath("$.bookingRef").doesNotExist())
+                .andExpect(jsonPath("$.userId").doesNotExist());
+    }
+
+    private BookingDetailResponseDTO sampleDetailWithPassenger(
+            String bookingRef, Long userId, String username, String pnr, String passengerName) {
+        return new BookingDetailResponseDTO(
+                101L, bookingRef, pnr, userId, username, 201L,
+                "12951", "Rajdhani Express", "NDLS", "New Delhi", "BCT", "Mumbai Central",
+                LocalDate.now().plusDays(2), LocalTime.of(16, 55), LocalTime.of(8, 35),
+                10L, "B1", "SECOND_SEATING", 1L, 12, "WINDOW", 501L,
+                "CONFIRMED", "SUCCESS", new BigDecimal("750.00"), LocalDateTime.now(),
+                List.of(new PassengerResponseDTO(
+                        11L, passengerName, 29, "FEMALE", "LOWER",
+                        1L, 12, "WINDOW", 10L, "B1", "SECOND_SEATING", 501L)),
+                null,
+                1386
+        );
     }
 }

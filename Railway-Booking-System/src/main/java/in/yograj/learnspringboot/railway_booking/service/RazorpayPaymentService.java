@@ -34,6 +34,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.HexFormat;
 import java.util.Optional;
@@ -61,6 +62,7 @@ public class RazorpayPaymentService {
     private final RazorpayRefundRepository refundRepository;
     private final OutboxEventService outboxEventService;
     private final ObjectMapper objectMapper;
+    private final Clock clock;
 
     @Autowired(required = false)
     private RailoraMetrics railoraMetrics;
@@ -75,6 +77,31 @@ public class RazorpayPaymentService {
             RazorpayRefundRepository refundRepository,
             OutboxEventService outboxEventService,
             ObjectMapper objectMapper) {
+        this(
+                properties,
+                gatewayClient,
+                bookingRepository,
+                paymentTransactionRepository,
+                allocationRepository,
+                webhookEventRepository,
+                refundRepository,
+                outboxEventService,
+                objectMapper,
+                Clock.systemUTC());
+    }
+
+    @Autowired
+    public RazorpayPaymentService(
+            RazorpayProperties properties,
+            RazorpayGatewayClient gatewayClient,
+            BookingRepository bookingRepository,
+            PaymentTransactionRepository paymentTransactionRepository,
+            SeatAllocationRepository allocationRepository,
+            RazorpayWebhookEventRepository webhookEventRepository,
+            RazorpayRefundRepository refundRepository,
+            OutboxEventService outboxEventService,
+            ObjectMapper objectMapper,
+            Clock clock) {
         this.properties = properties;
         this.gatewayClient = gatewayClient;
         this.bookingRepository = bookingRepository;
@@ -84,6 +111,7 @@ public class RazorpayPaymentService {
         this.refundRepository = refundRepository;
         this.outboxEventService = outboxEventService;
         this.objectMapper = objectMapper;
+        this.clock = clock != null ? clock : Clock.systemUTC();
     }
 
     @Transactional
@@ -96,7 +124,7 @@ public class RazorpayPaymentService {
 
         BigDecimal amount = validBookingAmount(booking);
         SeatAllocation allocation = requireActiveHold(booking);
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(clock);
         if (allocation.getHoldExpiresAt() != null && !allocation.getHoldExpiresAt().isAfter(now)) {
             throw new IllegalStateException("Seat hold has expired; create a new booking before paying");
         }
@@ -187,7 +215,7 @@ public class RazorpayPaymentService {
         }
 
         webhookEventRepository.save(new RazorpayWebhookEvent(
-                eventId, eventType == null ? "unknown" : eventType, entityId, LocalDateTime.now()));
+                eventId, eventType == null ? "unknown" : eventType, entityId, LocalDateTime.now(clock)));
     }
 
     public void verifyCheckoutSignature(String orderId, String paymentId, String signature) {
@@ -237,7 +265,7 @@ public class RazorpayPaymentService {
                                 transaction.getAmount(),
                                 PAYMENT_METHOD,
                                 transaction.getFailureReason(),
-                                LocalDateTime.now()));
+                                LocalDateTime.now(clock)));
             }
         }
     }
@@ -263,7 +291,7 @@ public class RazorpayPaymentService {
             newRefund.setGatewayRefundId(refundId);
             newRefund.setPaymentTransaction(transaction);
             newRefund.setAmount(BigDecimal.valueOf(amountPaise, 2));
-            newRefund.setCreatedAt(LocalDateTime.now());
+            newRefund.setCreatedAt(LocalDateTime.now(clock));
             return newRefund;
         });
         if (refund.getAmount().compareTo(BigDecimal.valueOf(amountPaise, 2)) != 0) {
@@ -273,7 +301,7 @@ public class RazorpayPaymentService {
             return;
         }
         refund.setStatus("refund.processed".equals(eventType) ? "PROCESSED" : "FAILED");
-        refund.setUpdatedAt(LocalDateTime.now());
+        refund.setUpdatedAt(LocalDateTime.now(clock));
         refundRepository.save(refund);
         if ("PROCESSED".equals(refund.getStatus())) {
             BigDecimal processedTotal = refundRepository.sumAmountByPaymentTransactionIdAndStatus(
@@ -313,7 +341,7 @@ public class RazorpayPaymentService {
         transaction.setFailureReason(null);
         paymentTransactionRepository.save(transaction);
 
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(clock);
         SeatAllocation allocation = booking.getSeatAllocation() == null
                 ? null
                 : allocationRepository.findById(booking.getSeatAllocation().getSeatAllocationId()).orElse(null);

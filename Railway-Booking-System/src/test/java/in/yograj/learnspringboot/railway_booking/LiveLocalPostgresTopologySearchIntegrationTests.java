@@ -6,10 +6,17 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
 
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
  * Validates DTO projection queries against the live verified local PostgreSQL dataset:
@@ -30,7 +37,26 @@ import static org.junit.jupiter.api.Assertions.*;
 class LiveLocalPostgresTopologySearchIntegrationTests {
 
     @Autowired
+    private WebApplicationContext context;
+
+    @Autowired
     private TrainStopRepository trainStopRepository;
+
+    @Test
+    @DisplayName("Train search endpoint returns real NDLS -> HWH results for the reported search")
+    void trainSearchEndpointReturnsNdlsToHwhResults() throws Exception {
+        MockMvc mockMvc = MockMvcBuilders.webAppContextSetup(context)
+                .apply(SecurityMockMvcConfigurers.springSecurity())
+                .build();
+
+        mockMvc.perform(get("/api/trains/search")
+                        .param("from", "NDLS")
+                        .param("to", "HWH"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isArray())
+                .andExpect(jsonPath("$[0].fromStationCode").value("NDLS"))
+                .andExpect(jsonPath("$[0].toStationCode").value("HWH"));
+    }
 
     @Test
     @DisplayName("Verify STA -> KTE returns exactly 20 direct trains with complete DTO contract mapping")

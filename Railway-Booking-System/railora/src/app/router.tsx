@@ -6,6 +6,7 @@ import WaitingRoomPage from '@/pages/WaitingRoomPage';
 import NotFoundPage from '@/pages/NotFoundPage';
 import LoginPage from '@/pages/LoginPage';
 import RegisterPage from '@/pages/RegisterPage';
+import BuiltPage from '@/pages/BuiltPage';
 import { ROUTES } from '@/lib/constants';
 
 /**
@@ -16,6 +17,7 @@ export default function AppRouter() {
   return (
     <Routes>
       <Route path={ROUTES.HOME} element={<HomePage />} />
+      <Route path={ROUTES.BUILT} element={<BuiltPage />} />
       <Route path={ROUTES.SEARCH} element={<TrainSearchPage />} />
       <Route path={ROUTES.BOOKINGS} element={<BookingsPage />} />
       <Route path={ROUTES.PNR} element={<BookingsPage />} />

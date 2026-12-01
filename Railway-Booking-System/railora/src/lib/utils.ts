@@ -47,6 +47,18 @@ export function formatCurrency(amount: number | string | null | undefined): stri
 }
 
 /**
+ * Returns today's calendar date in local timezone as YYYY-MM-DD.
+ * Avoids the UTC-split bug near midnight.
+ */
+export function getTodayDateString(): string {
+  const d = new Date();
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+/**
  * Safely parses a UTC hold expiry timestamp (ISO-8601 string).
  * If the string lacks timezone indicator (Z or offset), treats it as UTC to avoid local timezone offset drift.
  * Returns epoch milliseconds, or null if invalid/empty.

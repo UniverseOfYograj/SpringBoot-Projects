@@ -16,8 +16,8 @@ const variantStyles: Record<BadgeVariant, { container: string; dot: string }> = 
     dot: 'bg-navy-700',
   },
   teal: {
-    container: 'bg-teal-50 text-teal-700 border-teal-200',
-    dot: 'bg-teal-600',
+    container: 'bg-cobalt-50 text-cobalt-600 border-cobalt-200',
+    dot: 'bg-cobalt-500',
   },
   neutral: {
     container: 'bg-surface-muted text-ink-secondary border-surface-border',
@@ -38,7 +38,7 @@ const variantStyles: Record<BadgeVariant, { container: string; dot: string }> = 
 };
 
 const sizeStyles: Record<BadgeSize, string> = {
-  sm: 'px-2 py-0.5 text-2xs gap-1',
+  sm: 'px-2 py-0.5 text-xs gap-1',
   md: 'px-2.5 py-1 text-xs gap-1.5',
 };
 

@@ -6,12 +6,14 @@ import in.yograj.learnspringboot.railway_booking.dto.CreateBookingRequestDTO;
 import in.yograj.learnspringboot.railway_booking.dto.PageResponseDTO;
 import in.yograj.learnspringboot.railway_booking.dto.PaymentRequestDTO;
 import in.yograj.learnspringboot.railway_booking.dto.PaymentResponseDTO;
+import in.yograj.learnspringboot.railway_booking.dto.PublicPnrResponseDTO;
 import in.yograj.learnspringboot.railway_booking.dto.RazorpayOrderResponseDTO;
 import in.yograj.learnspringboot.railway_booking.dto.RazorpayPaymentStatusDTO;
 import in.yograj.learnspringboot.railway_booking.dto.RazorpayVerifyRequestDTO;
 import in.yograj.learnspringboot.railway_booking.dto.SimulatedPaymentRequestDTO;
 import in.yograj.learnspringboot.railway_booking.dto.SimulatedPaymentSummaryDTO;
 import in.yograj.learnspringboot.railway_booking.security.PnrRateLimiter;
+import in.yograj.learnspringboot.railway_booking.security.ClientIpResolver;
 import in.yograj.learnspringboot.railway_booking.service.BookingService;
 import in.yograj.learnspringboot.railway_booking.service.RazorpayPaymentService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -38,18 +40,27 @@ public class BookingController {
     private final BookingService bookingService;
     private final RazorpayPaymentService razorpayPaymentService;
     private final PnrRateLimiter pnrRateLimiter;
+    private final ClientIpResolver clientIpResolver;
 
     public BookingController(BookingService bookingService, RazorpayPaymentService razorpayPaymentService) {
-        this(bookingService, razorpayPaymentService, new PnrRateLimiter(30, 60));
+        this(bookingService, razorpayPaymentService, new PnrRateLimiter(30, 60), new ClientIpResolver());
+    }
+
+    public BookingController(BookingService bookingService,
+                             RazorpayPaymentService razorpayPaymentService,
+                             PnrRateLimiter pnrRateLimiter) {
+        this(bookingService, razorpayPaymentService, pnrRateLimiter, new ClientIpResolver());
     }
 
     @Autowired
     public BookingController(BookingService bookingService,
                              RazorpayPaymentService razorpayPaymentService,
-                             PnrRateLimiter pnrRateLimiter) {
+                             PnrRateLimiter pnrRateLimiter,
+                             ClientIpResolver clientIpResolver) {
         this.bookingService = bookingService;
         this.razorpayPaymentService = razorpayPaymentService;
         this.pnrRateLimiter = pnrRateLimiter;
+        this.clientIpResolver = clientIpResolver;
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -97,8 +108,11 @@ public class BookingController {
             @RequestBody(required = false) SimulatedPaymentRequestDTO request,
             Authentication authentication) {
         String idempotencyKey = request != null ? request.idempotencyKey() : null;
+        String paymentMethod = request != null
+                ? (request.paymentMethod() != null ? request.paymentMethod() : request.reason())
+                : null;
         return ResponseEntity.ok(bookingService.processSimulatedPaymentSuccess(
-                bookingRef, idempotencyKey, authentication.getName()));
+                bookingRef, idempotencyKey, paymentMethod, authentication.getName()));
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -109,8 +123,9 @@ public class BookingController {
             Authentication authentication) {
         String idempotencyKey = request != null ? request.idempotencyKey() : null;
         String reason = request != null ? request.reason() : null;
+        String paymentMethod = request != null ? request.paymentMethod() : null;
         return ResponseEntity.ok(bookingService.processSimulatedPaymentFailure(
-                bookingRef, idempotencyKey, reason, authentication.getName()));
+                bookingRef, idempotencyKey, reason, paymentMethod, authentication.getName()));
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -149,33 +164,28 @@ public class BookingController {
     }
 
     public ResponseEntity<BookingDetailResponseDTO> getBookingByPnr(String pnr, Authentication authentication) {
-        return getBookingByPnr(pnr, authentication, null);
-    }
-
-    @GetMapping("/pnr/{pnr}")
-    public ResponseEntity<BookingDetailResponseDTO> getBookingByPnr(
-            @PathVariable String pnr,
-            Authentication authentication,
-            HttpServletRequest request) {
-        if (pnrRateLimiter != null) {
-            pnrRateLimiter.checkAllowed(resolveClientIp(request));
-        }
         String username = authentication != null ? authentication.getName() : null;
         return ResponseEntity.ok(bookingService.getBookingByPnr(pnr, username));
     }
 
-    private String resolveClientIp(HttpServletRequest request) {
-        if (request == null) {
-            return "127.0.0.1";
+    @GetMapping("/pnr/{pnr}")
+    public ResponseEntity<?> getBookingByPnr(
+            @PathVariable String pnr,
+            Authentication authentication,
+            HttpServletRequest request) {
+        if (pnrRateLimiter != null) {
+            pnrRateLimiter.checkAllowed(clientIpResolver.resolve(request));
         }
-        String xForwardedFor = request.getHeader("X-Forwarded-For");
-        if (xForwardedFor != null && !xForwardedFor.isBlank()) {
-            String firstIp = xForwardedFor.split(",")[0].trim();
-            if (!firstIp.isEmpty() && !firstIp.equalsIgnoreCase("unknown")) {
-                return firstIp;
-            }
+        String username = authentication != null ? authentication.getName() : null;
+        if (username == null) {
+            return ResponseEntity.ok(bookingService.getPublicPnr(pnr));
         }
-        return request.getRemoteAddr() != null ? request.getRemoteAddr() : "127.0.0.1";
+        BookingDetailResponseDTO detail = bookingService.getBookingByPnr(pnr, username);
+        if (detail.userId() == null) {
+            PublicPnrResponseDTO publicResponse = bookingService.getPublicPnr(pnr);
+            return ResponseEntity.ok(publicResponse);
+        }
+        return ResponseEntity.ok(detail);
     }
 
     @PreAuthorize("isAuthenticated()")

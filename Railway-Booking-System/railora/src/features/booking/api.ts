@@ -13,6 +13,7 @@ import type {
   PageResponseDTO,
   PaymentRequestDTO,
   PaymentResponseDTO,
+  PnrEnquiryResponseDTO,
   RazorpayOrderResponseDTO,
   RazorpayCheckoutResponse,
   RazorpayPaymentStatusDTO,
@@ -240,10 +241,11 @@ export const bookingApi = {
   },
 
   /**
-   * Fetch single booking details by 10-digit numeric PNR.
+   * Fetch single booking details by 10-digit numeric PNR (returns PublicPnrResponseDTO
+   * for public/non-owner enquiries and BookingDetailResponseDTO for the owner or admin).
    */
-  async getBookingByPnr(pnr: string): Promise<BookingDetailResponseDTO> {
-    const response = await apiClient.get<BookingDetailResponseDTO>(
+  async getBookingByPnr(pnr: string): Promise<PnrEnquiryResponseDTO> {
+    const response = await apiClient.get<PnrEnquiryResponseDTO>(
       API_PATHS.BOOKINGS.BY_PNR(pnr),
     );
     return response.data;

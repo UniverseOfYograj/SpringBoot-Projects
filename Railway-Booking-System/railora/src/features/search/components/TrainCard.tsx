@@ -1,11 +1,14 @@
 import { useState, useEffect } from 'react';
-import { ArrowRight, Clock, Train as TrainIcon, Calendar, Zap } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { ArrowRight, Clock, Calendar, Zap, Route } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { formatTimeString, calculateDuration } from '../utils';
+import { interactiveCardVariants } from '@/lib/motion';
 import type { TrainSearchResponseDTO } from '../types';
 import type { JourneyDTO } from '@/features/booking/types';
 import { SeatSelectionModal } from '@/features/booking/components/SeatSelectionModal';
+import { RouteTimelineModal } from './RouteTimelineModal';
 
 export interface TrainCardProps {
   train: TrainSearchResponseDTO;
@@ -13,7 +16,6 @@ export interface TrainCardProps {
   journey?: JourneyDTO | null;
   isTimetableOnly?: boolean;
   autoOpen?: boolean;
-  onSelectDate?: (date: string) => void;
   onModalClose?: () => void;
 }
 
@@ -23,10 +25,10 @@ export function TrainCard({
   journey,
   isTimetableOnly,
   autoOpen = false,
-  onSelectDate,
   onModalClose,
 }: TrainCardProps) {
   const [isModalOpen, setIsModalOpen] = useState(autoOpen && !isTimetableOnly);
+  const [isRouteModalOpen, setIsRouteModalOpen] = useState(false);
 
   useEffect(() => {
     if (autoOpen && !isTimetableOnly) {
@@ -59,9 +61,12 @@ export function TrainCard({
 
   return (
     <>
-      <article
-        className="group rounded-xl border border-surface-border bg-surface-card p-5 sm:p-6 shadow-xs
-                   hover:shadow-card hover:border-surface-subtle transition-interact"
+      <motion.article
+        variants={interactiveCardVariants}
+        initial="idle"
+        whileHover="hover"
+        whileTap="tap"
+        className="group rounded-xl border border-surface-border bg-surface-card p-5 sm:p-6 shadow-e1"
         aria-label={`${train.trainName} (${train.trainNumber}) from ${train.fromStationName} to ${train.toStationName}`}
       >
         {/* ── Card Header: Train Number, Name & Route Badges ── */}
@@ -78,21 +83,17 @@ export function TrainCard({
           <div className="flex items-center gap-2">
             {isServiceTimetableOnly ? (
               <Badge variant="neutral" size="sm">
-                Timetable Only
+                Schedule only
               </Badge>
             ) : journey ? (
               <Badge variant="teal" size="sm">
-                Demo Booking Ready
+                Booking available
               </Badge>
             ) : (
-              <Badge variant="teal" size="sm">
-                Direct Route
+              <Badge variant="neutral" size="sm">
+                Timetable service
               </Badge>
             )}
-            <span className="text-2xs font-medium text-ink-muted hidden sm:inline-flex items-center gap-1">
-              <TrainIcon size={12} aria-hidden="true" />
-              {isServiceTimetableOnly ? 'Schedule Record' : 'Timetable Service'}
-            </span>
           </div>
         </div>
 
@@ -106,7 +107,7 @@ export function TrainCard({
                 {formattedDepTime}
               </time>
               {train.fromDayOffset > 0 && (
-                <span className="text-2xs font-semibold text-ink-muted uppercase">
+                <span className="text-xs font-semibold text-ink-muted uppercase">
                   Day {train.fromDayOffset + 1}
                 </span>
               )}
@@ -127,17 +128,17 @@ export function TrainCard({
           {/* Journey Duration & Transit Line */}
           <div className="sm:col-span-4 flex flex-col items-center justify-center py-2 sm:py-0">
             <div className="flex items-center gap-1 text-xs font-semibold text-ink-secondary mb-1">
-              <Clock size={12} className="text-teal-600" aria-hidden="true" />
+              <Clock size={12} className="text-cobalt-500" aria-hidden="true" />
               <span>{duration}</span>
             </div>
 
             {/* Visual line with track dots */}
             <div className="relative flex w-full max-w-[200px] items-center">
-              <div className="h-2 w-2 rounded-full border-2 border-teal-500 bg-white shrink-0" aria-hidden="true" />
+              <div className="h-2 w-2 rounded-full border-2 border-cobalt-500 bg-white shrink-0" aria-hidden="true" />
               <div className="h-0.5 flex-1 bg-surface-subtle relative mx-1" aria-hidden="true">
                 <ArrowRight
                   size={14}
-                  className="absolute -top-1.5 left-1/2 -translate-x-1/2 text-teal-600"
+                  className="absolute -top-1.5 left-1/2 -translate-x-1/2 text-cobalt-500"
                   aria-hidden="true"
                 />
               </div>
@@ -146,11 +147,11 @@ export function TrainCard({
 
             <div className="mt-1 flex items-center gap-1.5">
               {dayDiff > 0 && (
-                <span className="rounded bg-amber-50 border border-amber-200 px-1.5 py-0.2 text-2xs font-semibold text-amber-800">
+                <span className="rounded bg-amber-50 border border-amber-200 px-1.5 py-1 text-xs font-semibold text-amber-800">
                   +{dayDiff} {dayDiff === 1 ? 'Day' : 'Days'}
                 </span>
               )}
-              <span className="text-2xs text-ink-muted">Non-stop segment</span>
+              <span className="text-xs text-ink-muted">Direct service</span>
             </div>
           </div>
 
@@ -161,7 +162,7 @@ export function TrainCard({
                 {formattedArrTime}
               </time>
               {train.toDayOffset > 0 && (
-                <span className="text-2xs font-semibold text-ink-muted uppercase">
+                <span className="text-xs font-semibold text-ink-muted uppercase">
                   Day {train.toDayOffset + 1}
                 </span>
               )}
@@ -182,15 +183,23 @@ export function TrainCard({
 
         {/* ── Footer / Booking Action ── */}
         <div className="mt-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-t border-surface-border/50 pt-4 text-xs text-ink-muted">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {travelDate && (
               <span className="inline-flex items-center gap-1 text-ink-secondary">
-                <Calendar size={13} className="text-teal-600" aria-hidden="true" />
-                Target: {travelDate}
+                <Calendar size={13} className="text-cobalt-500" aria-hidden="true" />
+                Journey date: {travelDate}
               </span>
             )}
             <span className="hidden sm:inline text-surface-subtle">•</span>
-            <span>Scheduled Timetable · Railora Demo Engine</span>
+            <button
+              type="button"
+              onClick={() => setIsRouteModalOpen(true)}
+              className="inline-flex items-center gap-1 text-cobalt-600 hover:text-cobalt-800 font-semibold cursor-pointer underline-offset-2 hover:underline transition-colors"
+              aria-label={`View schedule and stops for ${train.trainNumber}`}
+            >
+              <Route size={13} aria-hidden="true" />
+              <span>View Route &amp; Stops</span>
+            </button>
           </div>
 
           <div className="flex flex-col sm:flex-row sm:items-center gap-2">
@@ -199,7 +208,7 @@ export function TrainCard({
                 <div className="flex items-center gap-2">
                   <span
                     className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-400 cursor-not-allowed"
-                    title="Tatkal booking is not available for timetable-only services"
+                    title="Booking is not available for this service on this date"
                     aria-disabled="true"
                   >
                     <Zap size={13} className="text-slate-400" aria-hidden="true" />
@@ -213,40 +222,18 @@ export function TrainCard({
                     disabled
                     aria-disabled="true"
                     className="opacity-60 cursor-not-allowed"
-                    aria-label={`Demo booking is not available for ${train.trainNumber}`}
+                    aria-label={`Booking is not available for ${train.trainNumber}`}
                   >
-                    <span>Book Seats</span>
+                    <span>Booking unavailable</span>
                     <ArrowRight size={14} aria-hidden="true" />
                   </Button>
                 </div>
 
-                <div className="text-2xs text-ink-muted text-right space-y-0.5">
-                  <span className="text-2xs text-amber-700 font-medium block">
-                    Demo booking is not available for this train/date.
-                  </span>
+                <div className="text-xs text-ink-muted text-right space-y-0.5">
                   <p className="text-amber-700 font-medium">
-                    No scheduled operational run on {travelDate || 'this date'}.
-                  </p>
-                  <p className="text-ink-muted">
-                    Timetable active • Run not scheduled • Seats unavailable
+                    Booking is not available for this service on the selected date.
                   </p>
                 </div>
-
-                {(train.trainNumber.trim() === '12301' || train.trainId === 1) &&
-                  travelDate !== '2026-12-01' &&
-                  onSelectDate && (
-                    <Button
-                      type="button"
-                      variant="primary"
-                      size="sm"
-                      onClick={() => onSelectDate('2026-12-01')}
-                      className="mt-1 bg-teal-600 hover:bg-teal-700 text-white font-semibold text-xs shadow-2xs"
-                      aria-label="Switch to 1 Dec 2026 (Demo Run)"
-                    >
-                      <Calendar size={13} className="mr-1" aria-hidden="true" />
-                      Switch to 1 Dec 2026 (Demo Run)
-                    </Button>
-                  )}
               </div>
             ) : (
               <>
@@ -273,7 +260,7 @@ export function TrainCard({
             )}
           </div>
         </div>
-      </article>
+      </motion.article>
 
       {isModalOpen && (
         <SeatSelectionModal
@@ -282,6 +269,16 @@ export function TrainCard({
           train={train}
           travelDate={travelDate}
           journeyId={journey?.journeyId}
+        />
+      )}
+
+      {isRouteModalOpen && (
+        <RouteTimelineModal
+          isOpen={isRouteModalOpen}
+          onClose={() => setIsRouteModalOpen(false)}
+          train={train}
+          journey={journey}
+          travelDate={travelDate}
         />
       )}
     </>

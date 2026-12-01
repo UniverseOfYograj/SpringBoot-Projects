@@ -3,6 +3,7 @@ package in.yograj.learnspringboot.railway_booking.service;
 import in.yograj.learnspringboot.railway_booking.dto.UserRequestDTO;
 import in.yograj.learnspringboot.railway_booking.dto.UserResponseDTO;
 import in.yograj.learnspringboot.railway_booking.entity.User;
+import in.yograj.learnspringboot.railway_booking.exception.DuplicateUserException;
 import in.yograj.learnspringboot.railway_booking.exception.ResourceNotFoundException;
 import in.yograj.learnspringboot.railway_booking.repository.UserRepository;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -12,6 +13,9 @@ import java.util.List;
 
 @Service
 public class UserServiceImpl implements UserService {
+
+    public static final String UNIFORM_DUPLICATE_MESSAGE =
+            "Registration could not be completed with the provided details";
 
     // UserServiceImpl user profile se judi validation aur password handling manage karta hai.
     // Yahan direct password raw storage nahi hoti; BCrypt encoding ke baad save hoti hai.
@@ -33,12 +37,15 @@ public class UserServiceImpl implements UserService {
         String username = dto.username() == null ? "" : dto.username().trim();
         String email = dto.email() == null ? "" : dto.email().trim();
 
-        if (userRepository.existsByUsername(username)) {
-            throw new RuntimeException("Username already exists");
-        }
-
-        if (userRepository.existsByEmail(email)) {
-            throw new RuntimeException("Email already exists");
+        boolean usernameTaken = userRepository.existsByUsername(username);
+        boolean emailTaken = userRepository.existsByEmail(email);
+        if (usernameTaken || emailTaken) {
+            // Equalize CPU work with BCrypt hashing before returning uniform 409 conflict
+            String timingInput = (dto.password() != null && !dto.password().isBlank())
+                    ? dto.password()
+                    : "railora-dummy-timing-equalizer";
+            passwordEncoder.encode(timingInput);
+            throw new DuplicateUserException(UNIFORM_DUPLICATE_MESSAGE);
         }
 
         User user = new User();

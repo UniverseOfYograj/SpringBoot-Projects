@@ -66,6 +66,16 @@ class ProductionPropertiesValidationTests {
                 .isEqualTo("false");
         assertThat(props.getProperty("railway.payment.simulated-enabled"))
                 .isEqualTo("${RAILWAY_PAYMENT_SIMULATED_ENABLED:true}");
+
+        // ADR-004 Gate C1: secure cookie, CSRF origin requirement, and trusted-proxy IP handling
+        assertThat(props.getProperty("railway.auth.cookie.secure"))
+                .isEqualTo("${AUTH_COOKIE_SECURE:true}");
+        assertThat(props.getProperty("railway.auth.csrf.require-origin"))
+                .isEqualTo("${AUTH_CSRF_REQUIRE_ORIGIN:true}");
+        assertThat(props.getProperty("server.forward-headers-strategy"))
+                .isEqualTo("${SERVER_FORWARD_HEADERS_STRATEGY:none}");
+        assertThat(props.getProperty("railway.security.trusted-proxies"))
+                .isEqualTo("${RAILWAY_TRUSTED_PROXY_CIDRS:}");
     }
 
     @Test

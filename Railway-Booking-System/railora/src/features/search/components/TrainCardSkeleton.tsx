@@ -4,7 +4,7 @@ export function TrainCardSkeleton() {
   return (
     <div
       aria-hidden="true"
-      className="rounded-xl border border-surface-border bg-surface-card p-5 sm:p-6 shadow-xs"
+      className="rounded-xl border border-surface-border bg-surface-card p-5 sm:p-6 shadow-e1"
     >
       {/* Header Skeleton */}
       <div className="flex items-center justify-between border-b border-surface-border/60 pb-4">

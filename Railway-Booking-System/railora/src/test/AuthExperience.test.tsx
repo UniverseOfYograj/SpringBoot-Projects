@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from '@/features/auth/AuthContext';
+import { ThemeProvider } from '@/components/ui/ThemeProvider';
 import { AuthApiError, authApi } from '@/features/auth/api';
 import { clearSession, getAccessToken, setSession } from '@/features/auth/session';
 import type { AuthResponse, UserResponse } from '@/features/auth/types';
@@ -18,6 +19,8 @@ vi.mock('@/features/auth/api', async (importOriginal) => {
     authApi: {
       getCurrentUser: vi.fn(),
       login: vi.fn(),
+      logout: vi.fn(),
+      logoutAll: vi.fn(),
       refresh: vi.fn(),
       register: vi.fn(),
     },
@@ -36,7 +39,6 @@ const user: UserResponse = {
 };
 const tokens: AuthResponse = {
   accessToken: 'access-token',
-  refreshToken: 'refresh-token',
   tokenType: 'Bearer',
   expiresIn: 60000,
   message: 'Authentication successful',
@@ -45,7 +47,9 @@ const tokens: AuthResponse = {
 function renderAuthPage(page: ReactNode) {
   return render(
     <MemoryRouter>
-      <AuthProvider>{page}</AuthProvider>
+      <ThemeProvider>
+        <AuthProvider>{page}</AuthProvider>
+      </ThemeProvider>
     </MemoryRouter>,
   );
 }
@@ -216,16 +220,18 @@ describe('authentication context and header', () => {
     const userEventInstance = userEvent.setup();
     render(
       <MemoryRouter>
-        <AuthProvider>
-          <Header />
-          <AuthStateControl />
-        </AuthProvider>
+        <ThemeProvider>
+          <AuthProvider>
+            <Header />
+            <AuthStateControl />
+          </AuthProvider>
+        </ThemeProvider>
       </MemoryRouter>,
     );
 
     expect(await screen.findByText('unauthenticated')).toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: 'Sign in' }).length).toBeGreaterThan(0);
-    expect(screen.getAllByRole('link', { name: 'Get Started' }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('link', { name: /Get started/i }).length).toBeGreaterThan(0);
     await userEventInstance.click(screen.getByRole('button', { name: 'Log in for test' }));
     expect(await screen.findByText('Rail Rider')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
@@ -245,9 +251,11 @@ describe('authentication context and header', () => {
     );
     render(
       <MemoryRouter>
-        <AuthProvider>
-          <Header />
-        </AuthProvider>
+        <ThemeProvider>
+          <AuthProvider>
+            <Header />
+          </AuthProvider>
+        </ThemeProvider>
       </MemoryRouter>,
     );
 

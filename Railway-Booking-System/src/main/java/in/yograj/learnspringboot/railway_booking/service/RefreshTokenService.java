@@ -2,9 +2,12 @@ package in.yograj.learnspringboot.railway_booking.service;
 
 import in.yograj.learnspringboot.railway_booking.entity.RefreshToken;
 import in.yograj.learnspringboot.railway_booking.entity.User;
+import in.yograj.learnspringboot.railway_booking.exception.InvalidRefreshTokenException;
 import in.yograj.learnspringboot.railway_booking.repository.RefreshTokenRepository;
 import in.yograj.learnspringboot.railway_booking.repository.UserRepository;
 import in.yograj.learnspringboot.railway_booking.security.JwtService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,6 +17,8 @@ import java.util.UUID;
 
 @Service
 public class RefreshTokenService {
+
+    private static final Logger log = LoggerFactory.getLogger(RefreshTokenService.class);
 
     public record TokenRotationResult(User user, String newRefreshToken) {}
 
@@ -46,23 +51,31 @@ public class RefreshTokenService {
 
     /**
      * Rotates a refresh token:
-     * 1. Validates the presented token.
-     * 2. If already revoked or expired, detects token reuse, revokes all tokens for the user family, and aborts.
-     * 3. Marks the old token as revoked to detect future reuse attempts.
-     * 4. Issues and saves a fresh, single-use refresh token.
+     * 1. Locks and validates the presented token.
+     * 2. If already revoked, detects token reuse, revokes all tokens for the user family, and aborts.
+     * 3. If naturally expired (and not revoked), deletes only the expired token without terminating other devices.
+     * 4. Marks the old token as revoked to detect future reuse attempts.
+     * 5. Issues and saves a fresh, single-use refresh token.
      */
-    @Transactional(noRollbackFor = IllegalArgumentException.class)
+    @Transactional(noRollbackFor = {InvalidRefreshTokenException.class, IllegalArgumentException.class})
     public TokenRotationResult rotateRefreshToken(String tokenValue) {
         if (tokenValue == null || tokenValue.isBlank()) {
-            throw new IllegalArgumentException("Refresh token is required");
+            throw new InvalidRefreshTokenException("Refresh token is required");
         }
 
         RefreshToken refreshToken = refreshTokenRepository.findByTokenForUpdate(tokenValue)
-                .orElseThrow(() -> new IllegalArgumentException("Invalid refresh token"));
+                .orElseThrow(() -> new InvalidRefreshTokenException("Invalid refresh token"));
 
-        if (refreshToken.isRevoked() || refreshToken.getExpiresAt().isBefore(Instant.now())) {
+        if (refreshToken.isRevoked()) {
+            log.warn("Refresh token reuse detected for userId={}; revoking all active refresh tokens",
+                    refreshToken.getUser() != null ? refreshToken.getUser().getUserId() : null);
             revokeAllForUser(refreshToken.getUser());
-            throw new IllegalArgumentException("Refresh token expired or revoked");
+            throw new InvalidRefreshTokenException("Refresh token revoked; please sign in again");
+        }
+
+        if (refreshToken.getExpiresAt().isBefore(Instant.now())) {
+            refreshTokenRepository.delete(refreshToken);
+            throw new InvalidRefreshTokenException("Refresh token expired or revoked");
         }
 
         refreshToken.setRevoked(true);
@@ -72,14 +85,23 @@ public class RefreshTokenService {
         return new TokenRotationResult(refreshToken.getUser(), newRefreshToken.getToken());
     }
 
-    @Transactional(noRollbackFor = IllegalArgumentException.class)
+    @Transactional(noRollbackFor = {InvalidRefreshTokenException.class, IllegalArgumentException.class})
     public User validateAndGetUser(String tokenValue) {
-        RefreshToken refreshToken = refreshTokenRepository.findByToken(tokenValue)
-                .orElseThrow(() -> new IllegalArgumentException("Invalid refresh token"));
+        if (tokenValue == null || tokenValue.isBlank()) {
+            throw new InvalidRefreshTokenException("Refresh token is required");
+        }
 
-        if (refreshToken.isRevoked() || refreshToken.getExpiresAt().isBefore(Instant.now())) {
+        RefreshToken refreshToken = refreshTokenRepository.findByToken(tokenValue)
+                .orElseThrow(() -> new InvalidRefreshTokenException("Invalid refresh token"));
+
+        if (refreshToken.isRevoked()) {
             revokeAllForUser(refreshToken.getUser());
-            throw new IllegalArgumentException("Refresh token expired or revoked");
+            throw new InvalidRefreshTokenException("Refresh token revoked; please sign in again");
+        }
+
+        if (refreshToken.getExpiresAt().isBefore(Instant.now())) {
+            refreshTokenRepository.delete(refreshToken);
+            throw new InvalidRefreshTokenException("Refresh token expired or revoked");
         }
 
         return refreshToken.getUser();

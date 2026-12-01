@@ -110,7 +110,6 @@ const testUser: UserResponse = {
 
 const testTokens: AuthResponse = {
   accessToken: 'valid-token',
-  refreshToken: 'refresh-token',
   tokenType: 'Bearer',
   expiresIn: 3600,
   message: 'Success',
@@ -174,17 +173,16 @@ describe('Phase 17.24B — Complete Booking Experience Remediation', () => {
         </MemoryRouter>,
       );
 
-      // Verify "Timetable Only" badge is displayed
-      expect(screen.getByText('Timetable Only')).toBeInTheDocument();
+      expect(screen.getByText('Schedule only')).toBeInTheDocument();
 
       // Verify informative message is displayed
       expect(
-        screen.getByText('Demo booking is not available for this train/date.'),
+        screen.getByText('Booking is not available for this service on the selected date.'),
       ).toBeInTheDocument();
 
       // Verify Book Seats button is disabled with aria-label
       const bookBtn = screen.getByRole('button', {
-        name: new RegExp(`demo booking is not available for ${sampleTimetableTrain12273.trainNumber}`, 'i'),
+        name: new RegExp(`booking is not available for ${sampleTimetableTrain12273.trainNumber}`, 'i'),
       });
       expect(bookBtn).toBeDisabled();
 
@@ -193,7 +191,7 @@ describe('Phase 17.24B — Complete Booking Experience Remediation', () => {
       expect(tatkalEntry.closest('[aria-disabled="true"]')).toBeInTheDocument();
     });
 
-    it('enables Book Seats and Tatkal for operational journey with "Demo Booking Ready" badge', async () => {
+    it('enables booking for an operational journey and identifies availability', async () => {
       render(
         <MemoryRouter>
           <TrainCard
@@ -205,8 +203,7 @@ describe('Phase 17.24B — Complete Booking Experience Remediation', () => {
         </MemoryRouter>,
       );
 
-      // Verify "Demo Booking Ready" badge is displayed
-      expect(screen.getByText('Demo Booking Ready')).toBeInTheDocument();
+      expect(screen.getByText('Booking available')).toBeInTheDocument();
 
       // Verify Book Seats button is enabled
       const bookBtn = screen.getByRole('button', {
@@ -227,30 +224,19 @@ describe('Phase 17.24B — Complete Booking Experience Remediation', () => {
     });
   });
 
-  describe('TrainSearchForm Demo Route Shortcut', () => {
-    it('populates HWH -> NDLS and 2026-12-01 when the demo shortcut pill is clicked', () => {
+  describe('TrainSearchForm popular route suggestions', () => {
+    it('submits the selected popular route without using a hard-coded demo journey', () => {
       const onSearchMock = vi.fn();
 
       render(<TrainSearchForm onSearch={onSearchMock} />);
 
-      // Find the demo shortcut card with route information
-      expect(
-        screen.getByText(/Train 12301 \| HWH → NDLS \| 1 December 2026/i),
-      ).toBeInTheDocument();
+      fireEvent.focus(screen.getByRole('combobox', { name: 'From' }));
+      fireEvent.click(screen.getByRole('option', { name: /Howrah → New Delhi/i }));
 
-      // Click "Try Demo Booking"
-      const demoBtn = screen.getByRole('button', {
-        name: /try demo booking/i,
-      });
-      expect(demoBtn).toBeInTheDocument();
-
-      fireEvent.click(demoBtn);
-
-      // Verify search was invoked with exact demo parameters
       expect(onSearchMock).toHaveBeenCalledWith({
         from: 'HWH',
         to: 'NDLS',
-        date: '2026-12-01',
+        date: expect.any(String),
       });
     });
   });
@@ -274,16 +260,74 @@ describe('Phase 17.24B — Complete Booking Experience Remediation', () => {
 
       // Verify dedicated empty state heading
       expect(
-        await screen.findByText('Demo Booking Unavailable for this Train/Date'),
+        await screen.findByText('Booking unavailable for this journey'),
       ).toBeInTheDocument();
 
-      // Verify demo route guidance
-      expect(screen.getByText(/Configured Production Demo Run/i)).toBeInTheDocument();
-      expect(screen.getByText(/Train 12301/i)).toBeInTheDocument();
-      expect(screen.getByText(/1 December 2026/i)).toBeInTheDocument();
+      expect(screen.queryByText(/Configured Production Demo Run/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/1 December 2026/i)).not.toBeInTheDocument();
 
       // Verify Close buttons are present (header and empty state action)
       expect(screen.getAllByRole('button', { name: /close/i }).length).toBeGreaterThanOrEqual(1);
+    });
+
+    it('does not invent fare values when an unauthenticated user views returned seat inventory', async () => {
+      mockedBookingApi.getJourneys.mockResolvedValue([demoJourney1]);
+      mockedBookingApi.getJourneyStops.mockResolvedValue([
+        {
+          journeyStopId: 10,
+          stationId: 8501,
+          stationCode: 'HWH',
+          stationName: 'Howrah Junction',
+          stopSequence: 1,
+          arrivalAt: null,
+          departureAt: '2026-12-01T16:55:00',
+        },
+        {
+          journeyStopId: 227,
+          stationId: 4,
+          stationCode: 'NDLS',
+          stationName: 'New Delhi',
+          stopSequence: 2,
+          arrivalAt: '2026-12-02T10:05:00',
+          departureAt: null,
+        },
+      ]);
+      mockedBookingApi.getJourneySeats.mockResolvedValue([
+        {
+          inventoryId: 1,
+          journeyId: 1,
+          coachId: 1,
+          coachNumber: 'A1',
+          coachType: '2A',
+          seatId: 101,
+          seatNumber: 1,
+          seatType: 'LOWER',
+          status: 'AVAILABLE',
+          holdExpiresAt: null,
+          updatedAt: null,
+          seatAllocationId: null,
+          boardingJourneyStopId: 10,
+          alightingJourneyStopId: 227,
+        },
+      ]);
+
+      render(
+        <MemoryRouter>
+          <AuthProvider>
+            <SeatSelectionModal
+              isOpen
+              onClose={vi.fn()}
+              train={sampleTrain12301}
+              travelDate="2026-12-01"
+            />
+          </AuthProvider>
+        </MemoryRouter>,
+      );
+
+      expect(await screen.findByText('Sign in to view fare details and continue booking.')).toBeInTheDocument();
+      expect(screen.queryByText(/₹(?:500|1,000|1,500)/)).not.toBeInTheDocument();
+      expect(mockedBookingApi.getJourneyClasses).not.toHaveBeenCalled();
+      expect(mockedBookingApi.getFareQuote).not.toHaveBeenCalled();
     });
 
     it('renders visual step indicator in modal header and allows print ticket in confirmed state', async () => {
@@ -407,7 +451,7 @@ describe('Phase 17.24B — Complete Booking Experience Remediation', () => {
       fireEvent.click(payBtn);
 
       // Reaches Confirmed step with 10-digit PNR
-      expect(await screen.findByRole('heading', { name: /booking confirmed!/i })).toBeInTheDocument();
+      expect(await screen.findByRole('heading', { name: /demo booking confirmed/i })).toBeInTheDocument();
       expect(screen.getByText('2345678901')).toBeInTheDocument();
 
       // Verify "Print Ticket" button is present and triggers window.print

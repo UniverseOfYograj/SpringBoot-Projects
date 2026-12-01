@@ -40,18 +40,23 @@ export const CardHeader: React.FC<React.HTMLAttributes<HTMLDivElement>> = ({
   );
 };
 
-export const CardTitle: React.FC<React.HTMLAttributes<HTMLHeadingElement>> = ({
+export interface CardTitleProps extends React.HTMLAttributes<HTMLHeadingElement> {
+  as?: 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
+}
+
+export const CardTitle: React.FC<CardTitleProps> = ({
   className,
+  as: Component = 'h3',
   children,
   ...props
 }) => {
   return (
-    <h3
+    <Component
       className={cn('text-lg font-bold tracking-tight text-ink-primary', className)}
       {...props}
     >
       {children}
-    </h3>
+    </Component>
   );
 };
 

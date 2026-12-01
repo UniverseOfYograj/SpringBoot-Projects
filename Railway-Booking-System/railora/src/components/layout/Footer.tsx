@@ -1,151 +1,63 @@
+import { Github, TrainFront } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { Train, Github, Shield, Lock, CheckCircle2 } from 'lucide-react';
+import { Container } from './Container';
 import { ROUTES } from '@/lib/constants';
-
-const FOOTER_SECTIONS = [
-  {
-    heading: 'Platform',
-    links: [
-      { label: 'Train Search', href: ROUTES.SEARCH },
-      { label: 'Booking History', href: ROUTES.BOOKINGS },
-      { label: 'API Health Status', href: '#' },
-    ],
-  },
-  {
-    heading: 'Architecture',
-    links: [
-      { label: 'Spring Boot 4.1 Backend', href: '#' },
-      { label: 'PostgreSQL 18 Storage', href: '#' },
-      { label: 'Flyway Baseline Migrations', href: '#' },
-    ],
-  },
-  {
-    heading: 'Security & Safety',
-    links: [
-      { label: 'Idempotent Payment Engine', href: '#' },
-      { label: 'Atomic Seat Hold Reaper', href: '#' },
-      { label: 'JWT Stateless Auth', href: '#' },
-    ],
-  },
-] as const;
-
-const TRUST_BADGES = [
-  { icon: Shield, title: 'Safe DB Isolation', desc: 'Zero data leakage guarantee' },
-  { icon: Lock, title: 'BCrypt & JWT Security', desc: 'Stateless session integrity' },
-  { icon: CheckCircle2, title: 'Flyway Versioned', desc: 'Repeatable canonical schema' },
-] as const;
 
 const CURRENT_YEAR = new Date().getFullYear();
 
-/**
- * Railora global enterprise footer.
- */
 export default function Footer() {
   return (
-    <footer
-      className="border-t border-white/10 bg-navy-800 text-white"
-      role="contentinfo"
-      aria-label="Railora platform footer"
-    >
-      {/* ── Trust highlights strip ── */}
-      <div className="border-b border-white/10 bg-navy-900/40">
-        <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            {TRUST_BADGES.map(({ icon: Icon, title, desc }) => (
-              <div key={title} className="flex items-center gap-3">
-                <div
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-teal-500/10 border border-teal-500/20 text-teal-400"
-                  aria-hidden="true"
-                >
-                  <Icon size={18} />
-                </div>
-                <div>
-                  <p className="text-xs font-semibold tracking-wide text-white">{title}</p>
-                  <p className="text-2xs text-white/50">{desc}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* ── Main footer navigation ── */}
-      <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 gap-10 lg:grid-cols-5">
-
-          {/* ── Brand summary column ── */}
-          <div className="lg:col-span-2 space-y-4">
+    <footer className="border-t border-surface-border bg-surface-card" role="contentinfo">
+      <Container className="py-10 sm:py-12">
+        <div className="grid gap-8 sm:grid-cols-3">
+          <div>
             <Link
               to={ROUTES.HOME}
-              className="inline-flex items-center gap-2.5 rounded-lg p-1 -ml-1
-                         focus-visible:outline-none focus-visible:ring-2
-                         focus-visible:ring-teal-400 focus-visible:ring-offset-2
-                         focus-visible:ring-offset-navy-800"
-              aria-label="Railora — Return to homepage"
+              className="inline-flex min-h-11 items-center gap-2 rounded-md text-ink-primary focus-visible:ring-2 focus-visible:ring-cobalt-500"
+              aria-label="Railora — return to homepage"
             >
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-teal-500 shadow-sm" aria-hidden="true">
-                <Train size={16} strokeWidth={2.2} className="text-white" />
-              </div>
-              <span className="text-xl font-bold tracking-tight text-white">
-                Rail<span className="text-teal-400">ora</span>
-              </span>
+              <TrainFront size={19} aria-hidden="true" className="text-cobalt-600" />
+              <span className="font-serif text-xl">Railora</span>
             </Link>
-            <p className="max-w-sm text-xs sm:text-sm leading-relaxed text-white/60">
-              Enterprise-grade railway booking application with deterministic seat holds,
-              verified Flyway migrations, and robust PostgreSQL transactional guarantees.
+            <p className="mt-2 max-w-sm text-sm leading-relaxed text-ink-muted">
+              An independent railway reservation demo. Timetable and availability information
+              is shown as returned by the configured service.
             </p>
-            <div className="pt-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/5 border border-white/10 px-3 py-1 text-2xs text-white/70">
-                <span className="h-2 w-2 rounded-full bg-emerald-400" aria-hidden="true" />
-                Backend Service Operational (Port 8080)
-              </span>
-            </div>
           </div>
 
-          {/* ── Links grid ── */}
-          <div className="grid grid-cols-2 gap-8 sm:grid-cols-3 lg:col-span-3">
-            {FOOTER_SECTIONS.map(({ heading, links }) => (
-              <div key={heading} className="space-y-3">
-                <h3 className="text-xs font-bold uppercase tracking-widest text-teal-400 select-none">
-                  {heading}
-                </h3>
-                <ul className="space-y-2" role="list">
-                  {links.map(({ label, href }) => (
-                    <li key={label}>
-                      <Link
-                        to={href}
-                        className="text-xs sm:text-sm text-white/70 transition-interact
-                                   hover:text-white hover:underline hover:underline-offset-4
-                                   focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-teal-400 rounded"
-                      >
-                        {label}
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </div>
+          <nav aria-label="Platform links">
+            <h2 className="text-sm font-semibold text-ink-primary">Your journey</h2>
+            <ul className="mt-3 space-y-2 text-sm text-ink-secondary" role="list">
+              <li><Link className="hover:text-cobalt-600" to={ROUTES.SEARCH}>Train search</Link></li>
+              <li><Link className="hover:text-cobalt-600" to={ROUTES.BOOKINGS}>Trips</Link></li>
+              <li><Link className="hover:text-cobalt-600" to={ROUTES.PNR}>PNR enquiry</Link></li>
+            </ul>
+          </nav>
+
+          <nav aria-label="About Railora">
+            <h2 className="text-sm font-semibold text-ink-primary">About</h2>
+            <ul className="mt-3 space-y-2 text-sm text-ink-secondary" role="list">
+              <li><Link className="hover:text-cobalt-600" to={ROUTES.BUILT}>How Railora is built</Link></li>
+              <li>
+                <a
+                  href="https://github.com/UniverseOfYograj/SpringBoot-Projects"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-11 items-center gap-2 hover:text-cobalt-600 focus-visible:ring-2 focus-visible:ring-cobalt-500"
+                >
+                  <Github size={16} aria-hidden="true" />
+                  Source repository
+                </a>
+              </li>
+            </ul>
+          </nav>
         </div>
 
-        {/* ── Bottom copyright and attribution bar ── */}
-        <div className="mt-12 flex flex-col items-center justify-between gap-4 border-t border-white/10 pt-8 text-xs text-white/40 sm:flex-row">
-          <span>© {CURRENT_YEAR} Railora. All rights reserved. Indian Railways Open Data.</span>
-          <div className="flex items-center gap-6">
-            <a
-              href="https://github.com/UniverseOfYograj/SpringBoot-Projects"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 transition-interact hover:text-white
-                         focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-teal-400 rounded px-1"
-              aria-label="View source repository on GitHub (opens in new tab)"
-            >
-              <Github size={14} aria-hidden="true" />
-              <span>GitHub Repository</span>
-            </a>
-          </div>
+        <div className="mt-8 flex flex-col gap-2 border-t border-surface-border pt-5 text-sm text-ink-muted sm:flex-row sm:items-center sm:justify-between">
+          <span>© {CURRENT_YEAR} Railora</span>
+          <span>Independent demo · Simulated payment is a test mode, not a money transfer.</span>
         </div>
-      </div>
+      </Container>
     </footer>
   );
 }

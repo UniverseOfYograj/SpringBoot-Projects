@@ -884,23 +884,31 @@ public class BookingService {
     @Transactional(readOnly = true)
     public PublicPnrResponseDTO getPublicPnr(String pnr) {
         BookingDetailResponseDTO detail = getBookingByPnr(pnr, null);
+        boolean confirmed = CONFIRMED.equalsIgnoreCase(detail.bookingStatus());
+        boolean previouslyPaidCancellation = CANCELLED.equalsIgnoreCase(detail.bookingStatus())
+                && ("REFUNDED".equalsIgnoreCase(detail.paymentStatus())
+                || "REFUND_REQUIRED".equalsIgnoreCase(detail.paymentStatus()));
+        if (!confirmed && !previouslyPaidCancellation) {
+            throw new ResourceNotFoundException("Booking not found for PNR: " + pnr.trim());
+        }
         List<PublicPnrResponseDTO.PublicPassengerDTO> publicPassengers = detail.passengers() != null
-                ? detail.passengers().stream()
-                .map(p -> new PublicPnrResponseDTO.PublicPassengerDTO(
-                        detail.passengers().indexOf(p) + 1,
+                ? java.util.stream.IntStream.range(0, detail.passengers().size())
+                .mapToObj(index -> {
+                    PassengerResponseDTO p = detail.passengers().get(index);
+                    return new PublicPnrResponseDTO.PublicPassengerDTO(
+                        index + 1,
                         p.fullName(),
-                        p.gender(),
                         p.coachNumber(),
                         p.seatNumber(),
                         p.seatType(),
                         detail.bookingStatus()
-                ))
+                    );
+                })
                 .toList()
                 : List.of();
 
         return new PublicPnrResponseDTO(
                 detail.pnr(),
-                detail.bookingRef(),
                 detail.trainNumber(),
                 detail.trainName(),
                 detail.fromStationCode(),
@@ -910,14 +918,7 @@ public class BookingService {
                 detail.journeyDate(),
                 detail.departureTime(),
                 detail.arrivalTime(),
-                detail.coachNumber(),
-                detail.coachType(),
-                detail.seatNumber(),
-                detail.seatType(),
                 detail.bookingStatus(),
-                detail.paymentStatus(),
-                detail.amount(),
-                detail.distanceKm(),
                 publicPassengers
         );
     }
@@ -1187,6 +1188,12 @@ public class BookingService {
 
     @Transactional(noRollbackFor = SeatHoldExpiredException.class)
     public PaymentResponseDTO processSimulatedPaymentSuccess(String bookingRef, String idempotencyKey, String username) {
+        return processSimulatedPaymentSuccess(bookingRef, idempotencyKey, null, username);
+    }
+
+    @Transactional(noRollbackFor = SeatHoldExpiredException.class)
+    public PaymentResponseDTO processSimulatedPaymentSuccess(
+            String bookingRef, String idempotencyKey, String requestedMethod, String username) {
         if (bookingRef == null || bookingRef.isBlank()) {
             throw new BadRequestException("Booking reference is required");
         }
@@ -1198,6 +1205,7 @@ public class BookingService {
         }
 
         String trimmedKey = idempotencyKey.trim();
+        String paymentMethod = normalizeSimulatedPaymentMethod(requestedMethod);
 
         // 1. Lock booking row pessimistically
         Booking booking = bookingRepository.findByBookingRefForUpdate(bookingRef.trim())
@@ -1215,9 +1223,13 @@ public class BookingService {
                 .findByBookingRefAndIdempotencyKey(booking.getBookingRef(), trimmedKey);
         if (existingTxn.isPresent()) {
             PaymentTransaction txn = existingTxn.get();
+            if (!paymentMethodMatches(txn.getPaymentMethod(), paymentMethod)) {
+                throw new IllegalStateException("Idempotency key '" + trimmedKey
+                        + "' was already used with a different payment method");
+            }
             if (STATUS_SUCCESS.equalsIgnoreCase(txn.getStatus())) {
                 if (railoraMetrics != null) {
-                    railoraMetrics.recordPaymentAttempt("SIMULATED", "idempotent_replay", "none");
+                    railoraMetrics.recordPaymentAttempt(txn.getPaymentMethod(), "idempotent_replay", "none");
                 }
 
                 return new PaymentResponseDTO(
@@ -1322,7 +1334,7 @@ public class BookingService {
             expiredTxn.setBooking(booking);
             expiredTxn.setBookingRef(booking.getBookingRef());
             expiredTxn.setTransactionRef(txnRef);
-            expiredTxn.setPaymentMethod("SIMULATED");
+            expiredTxn.setPaymentMethod(paymentMethod);
             expiredTxn.setAmount(amountToCharge);
             expiredTxn.setStatus(STATUS_FAILED);
             expiredTxn.setFailureReason("Seat hold has expired");
@@ -1332,7 +1344,7 @@ public class BookingService {
             paymentTransactionRepository.save(expiredTxn);
 
             if (railoraMetrics != null) {
-                railoraMetrics.recordPaymentAttempt("SIMULATED", "failure", "expired_hold");
+                railoraMetrics.recordPaymentAttempt(paymentMethod, "failure", "expired_hold");
             }
 
             throw new SeatHoldExpiredException("Seat hold has expired. Booking can no longer be confirmed.");
@@ -1349,7 +1361,7 @@ public class BookingService {
         txn.setBooking(booking);
         txn.setBookingRef(booking.getBookingRef());
         txn.setTransactionRef(txnRef);
-        txn.setPaymentMethod("SIMULATED");
+        txn.setPaymentMethod(paymentMethod);
         txn.setAmount(amountToCharge);
         txn.setStatus(STATUS_SUCCESS);
         txn.setIdempotencyKey(trimmedKey);
@@ -1380,7 +1392,7 @@ public class BookingService {
                             booking.getUser().getUsername(),
                             booking.getJourney() != null ? booking.getJourney().getJourneyId() : null,
                             amountToCharge,
-                            "SIMULATED",
+                            paymentMethod,
                             txn.getTransactionRef(),
                             "CONFIRMED",
                             now
@@ -1389,7 +1401,7 @@ public class BookingService {
         }
 
         if (railoraMetrics != null) {
-            railoraMetrics.recordPaymentAttempt("SIMULATED", "success", "none");
+            railoraMetrics.recordPaymentAttempt(paymentMethod, "success", "none");
         }
 
         return new PaymentResponseDTO(
@@ -1399,7 +1411,7 @@ public class BookingService {
                 amountToCharge,
                 STATUS_SUCCESS,
                 CONFIRMED,
-                "SIMULATED",
+                paymentMethod,
                 "Simulated payment succeeded",
                 now
         );
@@ -1407,6 +1419,12 @@ public class BookingService {
 
     @Transactional(noRollbackFor = SeatHoldExpiredException.class)
     public PaymentResponseDTO processSimulatedPaymentFailure(String bookingRef, String idempotencyKey, String reason, String username) {
+        return processSimulatedPaymentFailure(bookingRef, idempotencyKey, reason, null, username);
+    }
+
+    @Transactional(noRollbackFor = SeatHoldExpiredException.class)
+    public PaymentResponseDTO processSimulatedPaymentFailure(
+            String bookingRef, String idempotencyKey, String reason, String requestedMethod, String username) {
         if (bookingRef == null || bookingRef.isBlank()) {
             throw new BadRequestException("Booking reference is required");
         }
@@ -1418,6 +1436,7 @@ public class BookingService {
         }
 
         String trimmedKey = idempotencyKey.trim();
+        String paymentMethod = normalizeSimulatedPaymentMethod(requestedMethod);
 
         // 1. Lock booking row pessimistically
         Booking booking = bookingRepository.findByBookingRefForUpdate(bookingRef.trim())
@@ -1435,9 +1454,13 @@ public class BookingService {
                 .findByBookingRefAndIdempotencyKey(booking.getBookingRef(), trimmedKey);
         if (existingTxn.isPresent()) {
             PaymentTransaction txn = existingTxn.get();
+            if (!paymentMethodMatches(txn.getPaymentMethod(), paymentMethod)) {
+                throw new IllegalStateException("Idempotency key '" + trimmedKey
+                        + "' was already used with a different payment method");
+            }
             if (STATUS_FAILED.equalsIgnoreCase(txn.getStatus())) {
                 if (railoraMetrics != null) {
-                    railoraMetrics.recordPaymentAttempt("SIMULATED", "idempotent_replay", "none");
+                    railoraMetrics.recordPaymentAttempt(txn.getPaymentMethod(), "idempotent_replay", "none");
                 }
 
                 return new PaymentResponseDTO(
@@ -1533,7 +1556,7 @@ public class BookingService {
             expiredTxn.setBooking(booking);
             expiredTxn.setBookingRef(booking.getBookingRef());
             expiredTxn.setTransactionRef(txnRef);
-            expiredTxn.setPaymentMethod("SIMULATED");
+            expiredTxn.setPaymentMethod(paymentMethod);
             expiredTxn.setAmount(amountToCharge);
             expiredTxn.setStatus(STATUS_FAILED);
             expiredTxn.setFailureReason("Seat hold has expired");
@@ -1543,7 +1566,7 @@ public class BookingService {
             paymentTransactionRepository.save(expiredTxn);
 
             if (railoraMetrics != null) {
-                railoraMetrics.recordPaymentAttempt("SIMULATED", "failure", "expired_hold");
+                railoraMetrics.recordPaymentAttempt(paymentMethod, "failure", "expired_hold");
             }
 
             throw new SeatHoldExpiredException("Seat hold has expired. Booking can no longer be confirmed.");
@@ -1562,7 +1585,7 @@ public class BookingService {
         failedTxn.setBooking(booking);
         failedTxn.setBookingRef(booking.getBookingRef());
         failedTxn.setTransactionRef(txnRef);
-        failedTxn.setPaymentMethod("SIMULATED");
+        failedTxn.setPaymentMethod(paymentMethod);
         failedTxn.setAmount(amountToCharge);
         failedTxn.setStatus(STATUS_FAILED);
         failedTxn.setFailureReason(failureReason);
@@ -1584,7 +1607,7 @@ public class BookingService {
                             booking.getBookingRef(),
                             failedTxn.getTransactionRef(),
                             amountToCharge,
-                            "SIMULATED",
+                            paymentMethod,
                             failedTxn.getFailureReason(),
                             now
                     )
@@ -1592,7 +1615,7 @@ public class BookingService {
         }
 
         if (railoraMetrics != null) {
-            railoraMetrics.recordPaymentAttempt("SIMULATED", "failure", "simulation");
+            railoraMetrics.recordPaymentAttempt(paymentMethod, "failure", "simulation");
         }
 
         return new PaymentResponseDTO(
@@ -1602,10 +1625,43 @@ public class BookingService {
                 amountToCharge,
                 STATUS_FAILED,
                 booking.getBookingStatus(), // PENDING_PAYMENT
-                "SIMULATED",
+                paymentMethod,
                 "Simulated payment failed: " + failureReason,
                 now
         );
+    }
+
+    private static String normalizeSimulatedPaymentMethod(String requestedMethod) {
+        if (requestedMethod == null || requestedMethod.isBlank()
+                || "SIMULATED".equalsIgnoreCase(requestedMethod.trim())) {
+            return "SIMULATED";
+        }
+
+        String normalized = requestedMethod.trim().toUpperCase(Locale.ROOT)
+                .replace('-', '_').replace(' ', '_');
+        if (normalized.startsWith("SIMULATED_")) {
+            normalized = normalized.substring("SIMULATED_".length());
+        } else if (normalized.startsWith("MOCK_")) {
+            normalized = normalized.substring("MOCK_".length());
+        }
+        return switch (normalized) {
+            case "UPI" -> "SIMULATED_UPI";
+            case "CARD" -> "SIMULATED_CARD";
+            case "NET_BANKING", "NETBANKING" -> "SIMULATED_NETBANKING";
+            default -> throw new BadRequestException(
+                    "paymentMethod must be UPI, CARD, NETBANKING, or SIMULATED");
+        };
+    }
+
+    private static boolean paymentMethodMatches(String storedMethod, String requestedMethod) {
+        if (storedMethod == null) {
+            return false;
+        }
+        if (storedMethod.equalsIgnoreCase(requestedMethod)) {
+            return true;
+        }
+        return "SIMULATED".equalsIgnoreCase(storedMethod)
+                && "SIMULATED".equalsIgnoreCase(requestedMethod);
     }
 
     private SimulatedPaymentSummaryDTO toSimulatedSummary(Booking booking, LocalDateTime holdExpiresAt) {

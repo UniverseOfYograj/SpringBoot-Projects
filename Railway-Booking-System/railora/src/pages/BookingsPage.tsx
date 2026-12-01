@@ -10,13 +10,14 @@ import {
   AlertCircle,
   ArrowRight,
   RefreshCw,
-  User,
+  LogOut,
   Search,
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Card, CardContent } from '@/components/ui/Card';
 import { useAuth } from '@/features/auth/AuthContext';
+import { ProtectedSessionGate } from '@/features/auth/ProtectedSessionGate';
 import { bookingApi } from '@/features/booking/api';
 import { clearPaymentAttempt, getOrCreatePaymentAttempt } from '@/features/booking/paymentAttempt';
 import {
@@ -27,11 +28,13 @@ import {
 } from '@/features/booking/razorpayCheckout';
 import { PnrEnquiry } from '@/features/booking/components/PnrEnquiry';
 import { SimulatedCheckoutModal } from '@/features/booking/components/SimulatedCheckoutModal';
+import { HighSpeedTrainLoader } from '@/components/ui/HighSpeedTrainLoader';
 import type { BookingDetailResponseDTO } from '@/features/booking/types';
 import { ROUTES } from '@/lib/constants';
+import { Container } from '@/components/layout/Container';
 
 export default function BookingsPage() {
-  const { state: authState } = useAuth();
+  const { state: authState, logoutAll } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -40,6 +43,7 @@ export default function BookingsPage() {
 
   const [bookings, setBookings] = useState<BookingDetailResponseDTO[]>([]);
   const [loading, setLoading] = useState(true);
+  const [signingOutAll, setSigningOutAll] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [payingRef, setPayingRef] = useState<string | null>(null);
@@ -49,7 +53,17 @@ export default function BookingsPage() {
   const paymentsInFlight = useRef(new Set<string>());
 
   async function loadBookings() {
+    if (authState.status === 'loading') {
+      setLoading(true);
+      return;
+    }
+
     if (authState.status !== 'authenticated') {
+      setBookings([]);
+      setConfirmCancelBooking(null);
+      setSimulatedCheckoutBooking(null);
+      setError(null);
+      setSuccessMessage(null);
       setLoading(false);
       return;
     }
@@ -151,13 +165,25 @@ export default function BookingsPage() {
     }
   }
 
+  async function handleLogoutAll() {
+    setSigningOutAll(true);
+    setError(null);
+    try {
+      await logoutAll();
+    } catch {
+      setError('Unable to sign out all devices right now. Please try again.');
+    } finally {
+      setSigningOutAll(false);
+    }
+  }
+
   return (
-    <section className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
+    <Container as="section" className="py-8 sm:py-12">
       {/* Header bar */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-surface-border pb-6">
         <div>
           <div className="flex items-center gap-2">
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-navy-700 tracking-tight">
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-ink-primary tracking-tight">
               {currentTab === 'pnr' ? 'PNR Status Enquiry' : 'My Bookings'}
             </h1>
             {authState.status === 'authenticated' && currentTab === 'history' && (
@@ -173,18 +199,29 @@ export default function BookingsPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {authState.status === 'authenticated' && currentTab === 'history' && (
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={loadBookings}
-              disabled={loading}
-              aria-label="Refresh bookings"
-            >
-              <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-              Refresh
-            </Button>
+            <>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={loadBookings}
+                disabled={loading}
+                aria-label="Refresh bookings"
+              >
+                <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+                Refresh
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => void handleLogoutAll()}
+                isLoading={signingOutAll}
+              >
+                <LogOut size={14} />
+                Sign out all devices
+              </Button>
+            </>
           )}
           <Link to={ROUTES.SEARCH}>
             <Button variant="accent" size="sm">
@@ -211,7 +248,7 @@ export default function BookingsPage() {
           }}
           className={`flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 transition-interact ${
             currentTab === 'history'
-              ? 'border-teal-600 text-teal-700 bg-teal-50/40 rounded-t-lg'
+              ? 'border-cobalt-500 text-cobalt-600 bg-cobalt-50/40 rounded-t-lg'
               : 'border-transparent text-ink-muted hover:text-ink-primary hover:border-surface-border'
           }`}
           aria-selected={currentTab === 'history'}
@@ -237,7 +274,7 @@ export default function BookingsPage() {
           }}
           className={`flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 transition-interact ${
             currentTab === 'pnr'
-              ? 'border-teal-600 text-teal-700 bg-teal-50/40 rounded-t-lg'
+              ? 'border-cobalt-500 text-cobalt-600 bg-cobalt-50/40 rounded-t-lg'
               : 'border-transparent text-ink-muted hover:text-ink-primary hover:border-surface-border'
           }`}
           aria-selected={currentTab === 'pnr'}
@@ -261,29 +298,13 @@ export default function BookingsPage() {
             }}
           />
         </div>
-      ) : authState.status === 'unauthenticated' ? (
-        <div id="panel-history" role="tabpanel" aria-labelledby="tab-history" className="mt-8">
-          <div className="rounded-2xl border border-surface-border bg-surface-card p-8 sm:p-12 text-center shadow-card">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-teal-50 text-teal-600 mb-4 shadow-sm">
-              <User size={28} />
-            </div>
-            <h1 className="text-2xl sm:text-3xl font-bold text-ink-primary">Sign in to view your bookings</h1>
-            <p className="mx-auto mt-3 max-w-md text-sm text-ink-muted">
-              Access your confirmed railway tickets, monitor reservation statuses, and view complete trip details.
-            </p>
-            <div className="mt-6 flex items-center justify-center gap-3">
-              <Button variant="accent" size="lg" onClick={() => navigate(ROUTES.LOGIN)}>
-                Sign In
-                <ArrowRight size={16} />
-              </Button>
-              <Button variant="secondary" size="lg" onClick={() => navigate(ROUTES.REGISTER)}>
-                Create Account
-              </Button>
-            </div>
-          </div>
-        </div>
       ) : (
         <div id="panel-history" role="tabpanel" aria-labelledby="tab-history">
+          <ProtectedSessionGate
+            title="Sign in to view your bookings"
+            description="Access your confirmed railway tickets, monitor reservation statuses, and view complete trip details."
+            redirectPath={ROUTES.BOOKINGS}
+          >
           {error && (
             <div
               role="alert"
@@ -306,16 +327,16 @@ export default function BookingsPage() {
           {successMessage && (
             <div
               role="status"
-              className="mt-6 flex items-center justify-between rounded-xl border border-teal-200 bg-teal-50 p-4 text-sm text-teal-800"
+              className="mt-6 flex items-center justify-between rounded-xl border border-status-success-border bg-status-success-bg p-4 text-sm text-status-success-text"
             >
               <div className="flex items-center gap-2">
-                <CheckCircle2 size={18} className="text-teal-600 shrink-0" />
+                <CheckCircle2 size={18} className="text-status-success-text shrink-0" />
                 <span>{successMessage}</span>
               </div>
               <button
                 type="button"
                 onClick={() => setSuccessMessage(null)}
-                className="text-teal-700/80 hover:text-teal-800 text-xs font-semibold underline"
+                className="text-status-success-text/80 hover:text-status-success-text text-xs font-semibold underline"
               >
                 Dismiss
               </button>
@@ -323,13 +344,16 @@ export default function BookingsPage() {
           )}
 
           {loading ? (
-            <div className="py-20 text-center">
-              <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-teal-600 border-t-transparent" />
-              <p className="mt-3 text-sm text-ink-muted">Loading your bookings…</p>
+            <div className="py-8">
+              <HighSpeedTrainLoader
+                message="Retrieving official IRCTC & Railora reservations…"
+                speed="380 km/h"
+                compact
+              />
             </div>
           ) : bookings.length === 0 ? (
             <div className="mt-12 rounded-2xl border border-dashed border-surface-border p-12 text-center bg-surface-card">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-slate-100 text-slate-500 mb-3">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-surface-muted text-ink-muted mb-3">
                 <Ticket size={24} />
               </div>
               <h2 className="text-lg font-bold text-ink-primary">No bookings found</h2>
@@ -372,8 +396,8 @@ export default function BookingsPage() {
                               }
                             }}
                             title={b.pnr ? 'Check PNR Status' : undefined}
-                            className={`font-mono text-xs font-bold text-navy-700 bg-navy-50 border border-navy-200 px-2.5 py-1 rounded-md ${
-                              b.pnr ? 'hover:bg-navy-100 cursor-pointer transition-colors' : ''
+                            className={`font-mono text-xs font-bold text-ink-primary bg-surface-muted border border-surface-border px-2.5 py-1 rounded-md ${
+                              b.pnr ? 'hover:bg-surface-subtle cursor-pointer transition-colors' : ''
                             }`}
                           >
                             {b.pnr ? `PNR: ${b.pnr}` : `Ref: ${b.bookingRef}`}
@@ -390,7 +414,7 @@ export default function BookingsPage() {
                       >
                         {b.bookingStatus}
                       </Badge>
-                      <span className="text-2xs font-mono font-medium uppercase px-2 py-0.5 rounded bg-slate-100 text-slate-600">
+                      <span className="text-xs font-mono font-medium uppercase px-2 py-0.5 rounded bg-surface-muted text-ink-secondary border border-surface-border/60">
                         {b.paymentStatus}
                       </span>
                     </div>
@@ -402,7 +426,7 @@ export default function BookingsPage() {
                     <div className="sm:col-span-3">
                       <span className="text-xs text-ink-muted">Origin</span>
                       <div className="flex items-baseline gap-2 mt-0.5">
-                        <span className="font-mono text-base font-bold text-navy-700">
+                        <span className="font-mono text-base font-bold text-ink-primary">
                           {b.fromStationCode}
                         </span>
                         <span className="text-xs text-ink-secondary truncate">
@@ -410,22 +434,22 @@ export default function BookingsPage() {
                         </span>
                       </div>
                       <div className="flex items-center gap-1 text-xs text-ink-muted mt-1">
-                        <Clock size={12} className="text-teal-600" />
+                        <Clock size={12} className="text-cobalt-500" />
                         <span>{b.departureTime}</span>
                       </div>
                     </div>
 
                     {/* Middle Line */}
                     <div className="sm:col-span-3 flex flex-col items-center justify-center">
-                      <div className="flex items-center gap-1 text-2xs text-ink-muted">
-                        <Calendar size={12} className="text-teal-600" />
+                      <div className="flex items-center gap-1 text-xs text-ink-muted">
+                        <Calendar size={12} className="text-cobalt-500" />
                         <span>{b.journeyDate}</span>
                       </div>
                       <div className="relative flex w-full max-w-[120px] items-center my-1.5">
-                        <div className="h-2 w-2 rounded-full border border-teal-600 bg-teal-600" />
+                        <div className="h-2 w-2 rounded-full border border-cobalt-500 bg-cobalt-500" />
                         <div className="h-0.5 flex-1 bg-surface-subtle mx-1" />
-                        <ArrowRight size={12} className="text-teal-600" />
-                        <div className="h-2 w-2 rounded-full border border-navy-700 bg-navy-700" />
+                        <ArrowRight size={12} className="text-cobalt-500" />
+                        <div className="h-2 w-2 rounded-full border border-cobalt-600 bg-cobalt-600" />
                       </div>
                     </div>
 
@@ -433,7 +457,7 @@ export default function BookingsPage() {
                     <div className="sm:col-span-3">
                       <span className="text-xs text-ink-muted">Destination</span>
                       <div className="flex items-baseline gap-2 mt-0.5">
-                        <span className="font-mono text-base font-bold text-navy-700">
+                        <span className="font-mono text-base font-bold text-ink-primary">
                           {b.toStationCode}
                         </span>
                         <span className="text-xs text-ink-secondary truncate">
@@ -441,7 +465,7 @@ export default function BookingsPage() {
                         </span>
                       </div>
                       <div className="flex items-center gap-1 text-xs text-ink-muted mt-1">
-                        <Clock size={12} className="text-teal-600" />
+                        <Clock size={12} className="text-cobalt-500" />
                         <span>{b.arrivalTime}</span>
                       </div>
                     </div>
@@ -452,7 +476,7 @@ export default function BookingsPage() {
                         <span className="text-xs text-ink-muted">
                           {b.passengers && b.passengers.length > 1 ? 'Seats:' : 'Berth:'}
                         </span>
-                        <span className="font-mono text-sm font-bold text-navy-700">
+                        <span className="font-mono text-sm font-bold text-ink-primary">
                           {b.passengers && b.passengers.length > 1
                             ? `${b.passengers.length} berths (Coach ${b.coachNumber})`
                             : `Coach ${b.coachNumber}, #${b.seatNumber}`}
@@ -460,7 +484,7 @@ export default function BookingsPage() {
                       </div>
                       <div className="flex items-center justify-between sm:justify-start sm:gap-2 mt-1">
                         <span className="text-xs text-ink-muted">Amount:</span>
-                        <span className="font-mono text-sm font-bold text-teal-700">
+                        <span className="font-mono text-sm font-bold text-cobalt-600">
                           {b.amount != null ? `₹${b.amount.toFixed(2)}` : 'Unavailable'}
                         </span>
                       </div>
@@ -482,16 +506,16 @@ export default function BookingsPage() {
                           >
                             <div className="font-semibold text-ink-primary flex items-center justify-between">
                               <span className="truncate">{p.fullName}</span>
-                              <span className="font-mono text-teal-700 font-bold ml-1">
+                              <span className="font-mono text-cobalt-600 font-bold ml-1">
                                 #{p.seatNumber}
                               </span>
                             </div>
-                            <div className="text-2xs text-ink-muted mt-0.5 flex items-center gap-2">
+                            <div className="text-xs text-ink-muted mt-0.5 flex items-center gap-2">
                               <span>
                                 {p.gender}, {p.age} yrs
                               </span>
                               {p.berthPreference && (
-                                <span className="uppercase text-[10px] bg-white px-1.5 py-0.5 rounded border border-slate-200">
+                                <span className="uppercase text-xs bg-surface-card px-1.5 py-0.5 rounded border border-surface-border text-ink-secondary">
                                   {p.berthPreference}
                                 </span>
                               )}
@@ -504,9 +528,9 @@ export default function BookingsPage() {
 
                   {/* Pending payment action */}
                   {isPendingPayment && (
-                    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-surface-border/60 pt-3 bg-amber-50/50 -mx-5 -mb-5 px-5 py-3">
-                      <span className="text-xs text-amber-800 flex items-center gap-1.5">
-                        <AlertCircle size={14} className="text-amber-600" />
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-status-warning-border/40 pt-3 bg-status-warning-bg/40 -mx-5 -mb-5 px-5 py-3">
+                      <span className="text-xs text-status-warning-text flex items-center gap-1.5">
+                        <AlertCircle size={14} className="text-status-warning-text shrink-0" />
                         Payment pending for this reserved seat. Complete payment to secure booking.
                       </span>
                       <div className="flex items-center gap-2">
@@ -554,7 +578,7 @@ export default function BookingsPage() {
 
                   {isConfirmed && (
                     <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-surface-border/40 pt-3">
-                      <div className="flex items-center gap-1 text-2xs text-teal-700">
+                      <div className="flex items-center gap-1 text-xs text-cobalt-600">
                         <CheckCircle2 size={12} />
                         Confirmed reservation. Carry valid photo ID during travel.
                       </div>
@@ -570,8 +594,8 @@ export default function BookingsPage() {
                   )}
 
                   {isCancelled && (
-                    <div className="mt-4 flex items-center gap-1.5 text-2xs text-rose-700 border-t border-surface-border/40 pt-2 font-medium">
-                      <AlertCircle size={13} className="text-rose-600 shrink-0" />
+                    <div className="mt-4 flex items-center gap-1.5 text-xs text-status-danger-text border-t border-surface-border/40 pt-2 font-medium">
+                      <AlertCircle size={13} className="text-status-danger-text shrink-0" />
                       This booking has been cancelled and the reserved seat has been released.
                     </div>
                   )}
@@ -581,8 +605,9 @@ export default function BookingsPage() {
           })}
         </div>
       )}
-    </div>
-  )}
+          </ProtectedSessionGate>
+        </div>
+      )}
 
       {/* Cancellation Confirmation Modal */}
       {confirmCancelBooking && (
@@ -590,7 +615,7 @@ export default function BookingsPage() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="cancel-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-navy-950/60 backdrop-blur-xs animate-in fade-in"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-navy-950/60   "
         >
           <div className="relative w-full max-w-lg rounded-2xl border border-surface-border bg-surface-card p-6 shadow-modal">
             <div className="flex items-center justify-between border-b border-surface-border/60 pb-3">
@@ -623,11 +648,11 @@ export default function BookingsPage() {
                 <div>
                   {confirmCancelBooking.pnr ? (
                     <>
-                      PNR: <strong className="text-navy-700">{confirmCancelBooking.pnr}</strong>
+                      PNR: <strong className="text-ink-primary">{confirmCancelBooking.pnr}</strong>
                     </>
                   ) : (
                     <>
-                      Ref: <strong className="text-navy-700">{confirmCancelBooking.bookingRef}</strong>
+                      Ref: <strong className="text-ink-primary">{confirmCancelBooking.bookingRef}</strong>
                     </>
                   )}
                 </div>
@@ -649,12 +674,12 @@ export default function BookingsPage() {
               </div>
 
               {confirmCancelBooking.bookingStatus === 'CONFIRMED' && (
-                <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                <div className="rounded-xl border border-status-warning-border bg-status-warning-bg p-3 text-xs text-status-warning-text">
                   <div className="font-semibold flex items-center gap-1.5 mb-1">
-                    <AlertCircle size={14} className="text-amber-700 shrink-0" />
+                    <AlertCircle size={14} className="text-status-warning-text shrink-0" />
                     <span>Seat Release &amp; Refund Notice</span>
                   </div>
-                  <p className="text-2xs leading-relaxed text-amber-800">
+                  <p className="text-xs leading-relaxed text-status-warning-text/90">
                     Your seat will be immediately released and returned to general availability for other travelers.
                     Note: Automated refunds are not supported by the mock payment gateway in this version.
                   </p>
@@ -720,6 +745,6 @@ export default function BookingsPage() {
           }}
         />
       )}
-    </section>
+    </Container>
   );
 }

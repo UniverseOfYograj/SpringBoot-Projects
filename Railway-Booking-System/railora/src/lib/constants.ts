@@ -8,6 +8,7 @@
 // ── Client-side route paths ─────────────────────────────────────────
 export const ROUTES = {
   HOME:         '/',
+  BUILT:        '/built',
   SEARCH:       '/search',
   BOOKINGS:     '/bookings',
   PNR:          '/pnr',
@@ -20,12 +21,15 @@ export const ROUTES = {
 // ── API path prefixes (relative — proxied by Vite in dev) ──────────
 export const API_PATHS = {
   AUTH: {
-    LOGIN:    '/auth/login',
-    REGISTER: '/auth/register',
-    REFRESH:  '/auth/refresh',
+    LOGIN:      '/auth/login',
+    REGISTER:   '/auth/register',
+    REFRESH:    '/auth/refresh',
+    LOGOUT:     '/auth/logout',
+    LOGOUT_ALL: '/auth/logout-all',
   },
   USERS: {
     ME: '/users/me',
+    REGISTER: '/users/register',
     BY_ID: (id: number) => `/users/${id}`,
   },
   TRAINS: {

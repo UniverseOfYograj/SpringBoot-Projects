@@ -1,0 +1,51 @@
+:root {
+  color-scheme: light;
+  --bg: 247 245 240;
+  --surface: 255 255 255;
+  --sunken: 239 235 227;
+  --line: 228 225 216;
+  --ink: 11 27 51;
+  --ink-2: 59 74 99;
+  --ink-3: 90 103 128;
+  --ink-inverse: 255 255 255;
+  --brand: 20 43 73;
+  --cobalt: 43 89 255;
+  --cobalt-hover: 35 73 220;
+  --cobalt-press: 28 59 190;
+  --cobalt-tint: 232 238 255;
+  --cobalt-tint-strong: 214 225 255;
+  --amber: 246 166 35;
+  --amber-ink: 154 74 7;
+  --confirm: 15 123 85;
+  --danger: 194 54 47;
+  --success-bg: 232 246 239;
+  --warning-bg: 255 247 230;
+  --danger-bg: 253 238 236;
+  --info-bg: 232 238 255;
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: 10 20 36;
+  --surface: 16 30 54;
+  --sunken: 13 25 45;
+  --line: 34 50 78;
+  --ink: 234 240 250;
+  --ink-2: 174 187 210;
+  --ink-3: 140 154 180;
+  --ink-inverse: 10 20 36;
+  --brand: 234 240 250;
+  --cobalt: 111 148 255;
+  --cobalt-hover: 131 160 255;
+  --cobalt-press: 94 127 230;
+  --cobalt-tint: 22 38 74;
+  --cobalt-tint-strong: 34 52 92;
+  --amber: 255 193 90;
+  --amber-ink: 255 193 90;
+  --confirm: 76 197 148;
+  --danger: 255 138 128;
+  --success-bg: 21 55 48;
+  --warning-bg: 68 49 23;
+  --danger-bg: 67 34 36;
+  --info-bg: 22 38 74;
+}

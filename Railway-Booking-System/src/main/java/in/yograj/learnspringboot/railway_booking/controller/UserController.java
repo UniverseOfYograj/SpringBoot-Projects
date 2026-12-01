@@ -2,7 +2,9 @@ package in.yograj.learnspringboot.railway_booking.controller;
 
 import in.yograj.learnspringboot.railway_booking.dto.UserRequestDTO;
 import in.yograj.learnspringboot.railway_booking.dto.UserResponseDTO;
+import in.yograj.learnspringboot.railway_booking.security.RegistrationGuard;
 import in.yograj.learnspringboot.railway_booking.service.UserService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -19,15 +21,17 @@ public class UserController {
     // Administrative flows ROLE_ADMIN ke dwara protected hain aur profile access ownership check ke saath secured hai.
 
     private final UserService userService;
+    private final RegistrationGuard registrationGuard;
 
-    public UserController(UserService userService) {
+    public UserController(UserService userService, RegistrationGuard registrationGuard) {
         this.userService = userService;
+        this.registrationGuard = registrationGuard;
     }
 
     // REGISTER USER
     @PostMapping("/register")
-    public UserResponseDTO registerUser(@Valid @RequestBody UserRequestDTO dto) {
-        return userService.registerUser(dto);
+    public UserResponseDTO registerUser(@Valid @RequestBody UserRequestDTO dto, HttpServletRequest request) {
+        return registrationGuard.execute(request, "users_register", () -> userService.registerUser(dto));
     }
 
     // GET ALL USERS (Restricted to ROLE_ADMIN)

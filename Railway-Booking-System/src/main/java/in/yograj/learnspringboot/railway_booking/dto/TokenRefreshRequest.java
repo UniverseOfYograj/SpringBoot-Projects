@@ -1,7 +1,10 @@
 package in.yograj.learnspringboot.railway_booking.dto;
 
-import jakarta.validation.constraints.NotBlank;
-
+/**
+ * Optional request body accepted only during the migration window when the HttpOnly refresh cookie
+ * is not yet present on the client browser.
+ */
 public record TokenRefreshRequest(
-        @NotBlank(message = "Refresh token is required") String refreshToken
+        String refreshToken
 ) {}
+

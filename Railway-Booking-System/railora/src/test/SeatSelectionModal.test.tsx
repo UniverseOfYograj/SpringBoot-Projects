@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { within } from '@testing-library/dom';
 import { MemoryRouter } from 'react-router-dom';
 import { AuthProvider } from '@/features/auth/AuthContext';
 import { clearSession, setSession } from '@/features/auth/session';
@@ -88,7 +89,6 @@ const testUser: UserResponse = {
 
 const testTokens: AuthResponse = {
   accessToken: 'valid-token',
-  refreshToken: 'refresh-token',
   tokenType: 'Bearer',
   expiresIn: 3600,
   message: 'Success',
@@ -258,6 +258,15 @@ describe('SeatSelectionModal component', () => {
     // Seat #12 is AVAILABLE, so its button should be enabled
     const availableSeat = screen.getByText('#12').closest('button');
     expect(availableSeat).toBeEnabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'List view' }));
+    const seatList = screen.getByRole('list', { name: 'Seat inventory list for coach B1' });
+    const listSeat = within(seatList).getByRole('button', {
+      name: 'Seat 12, Coach B1, LOWER, Available',
+    });
+    expect(listSeat).toBeEnabled();
+    fireEvent.click(listSeat);
+    expect(listSeat).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('completes the entire hold -> create booking -> mock pay -> confirmation lifecycle', async () => {
@@ -398,7 +407,7 @@ describe('SeatSelectionModal component', () => {
     // 5. Reaches confirmed step
     expect(await screen.findByRole('heading', { name: /booking confirmed!/i })).toBeInTheDocument();
     expect(screen.getByText('TXN-SUCCESS-99')).toBeInTheDocument();
-    expect(screen.getByText('Payment Mode:')).toBeInTheDocument();
+    expect(screen.getByText('Payment mode:')).toBeInTheDocument();
     expect(screen.getByText('MOCK_UPI')).toBeInTheDocument();
     expect(screen.queryByText(/SIMULATED \(Demo\)/i)).not.toBeInTheDocument();
     expect(mockedBookingApi.payBooking).toHaveBeenCalledWith(
@@ -725,7 +734,7 @@ describe('SeatSelectionModal component', () => {
     expect(sessionStorage.getItem('admissionPass')).toBeNull();
   });
 
-  it('renders "Demo Checkout (Simulated Gateway)" helper text and button when simulated payment is enabled, and displays "Payment Mode: SIMULATED (Demo)" on confirmed card', async () => {
+  it('identifies simulated checkout clearly before payment', async () => {
     setSession(testTokens);
     mockedIsSimulatedPaymentEnabled.mockReturnValue(true);
     mockedIsRazorpayCheckoutEnabled.mockReturnValue(false);
@@ -848,6 +857,8 @@ describe('SeatSelectionModal component', () => {
   });
 
   it('renders travel classes and allows switching between classes to filter seats', async () => {
+    setSession(testTokens);
+
     mockedBookingApi.getJourneys.mockResolvedValueOnce([
       {
         journeyId: 1,
