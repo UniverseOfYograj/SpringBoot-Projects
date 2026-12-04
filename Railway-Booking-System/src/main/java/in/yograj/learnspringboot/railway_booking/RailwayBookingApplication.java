@@ -7,6 +7,8 @@ import in.yograj.learnspringboot.railway_booking.entity.JourneyStop;
 import in.yograj.learnspringboot.railway_booking.entity.Seat;
 import in.yograj.learnspringboot.railway_booking.entity.Station;
 import in.yograj.learnspringboot.railway_booking.entity.Train;
+import in.yograj.learnspringboot.railway_booking.entity.TrainRoute;
+import in.yograj.learnspringboot.railway_booking.entity.TrainStop;
 import in.yograj.learnspringboot.railway_booking.entity.User;
 import in.yograj.learnspringboot.railway_booking.repository.CoachRepository;
 import in.yograj.learnspringboot.railway_booking.repository.JourneyRepository;
@@ -15,6 +17,8 @@ import in.yograj.learnspringboot.railway_booking.repository.JourneyStopRepositor
 import in.yograj.learnspringboot.railway_booking.repository.SeatRepository;
 import in.yograj.learnspringboot.railway_booking.repository.StationRepository;
 import in.yograj.learnspringboot.railway_booking.repository.TrainRepository;
+import in.yograj.learnspringboot.railway_booking.repository.TrainRouteRepository;
+import in.yograj.learnspringboot.railway_booking.repository.TrainStopRepository;
 import in.yograj.learnspringboot.railway_booking.repository.UserRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
@@ -67,7 +71,9 @@ public class RailwayBookingApplication {
             SeatRepository seatRepository,
             JourneyRepository journeyRepository,
             JourneySeatInventoryRepository journeySeatInventoryRepository,
-            JourneyStopRepository journeyStopRepository) {
+            JourneyStopRepository journeyStopRepository,
+            TrainRouteRepository trainRouteRepository,
+            TrainStopRepository trainStopRepository) {
         return args -> {
             Station fromStation = stationRepository.findByStationCode("NDLS")
                     .orElseGet(() -> {
@@ -98,6 +104,45 @@ public class RailwayBookingApplication {
                         return trainRepository.save(newTrain);
                     });
 
+            TrainRoute route = trainRouteRepository.findByTrain_TrainIdOrderByRouteName(train.getTrainId()).stream()
+                    .filter(existing -> "NDLS - BCT".equals(existing.getRouteName()))
+                    .findFirst()
+                    .orElseGet(() -> {
+                        TrainRoute newRoute = new TrainRoute();
+                        newRoute.setTrain(train);
+                        newRoute.setRouteName("NDLS - BCT");
+                        return trainRouteRepository.save(newRoute);
+                    });
+
+            java.util.Set<Integer> existingSequences = trainStopRepository
+                    .findByTrainRoute_TrainRouteIdOrderByStopSequence(route.getTrainRouteId())
+                    .stream()
+                    .map(TrainStop::getStopSequence)
+                    .collect(java.util.stream.Collectors.toSet());
+
+            java.util.List<TrainStop> missingStops = new java.util.ArrayList<>();
+            if (!existingSequences.contains(1)) {
+                TrainStop originStop = new TrainStop();
+                originStop.setTrainRoute(route);
+                originStop.setStation(fromStation);
+                originStop.setStopSequence(1);
+                originStop.setDepartureTime(LocalTime.of(20, 30));
+                originStop.setDayOffset(0);
+                missingStops.add(originStop);
+            }
+            if (!existingSequences.contains(2)) {
+                TrainStop destinationStop = new TrainStop();
+                destinationStop.setTrainRoute(route);
+                destinationStop.setStation(toStation);
+                destinationStop.setStopSequence(2);
+                destinationStop.setArrivalTime(LocalTime.of(8, 45));
+                destinationStop.setDayOffset(1);
+                missingStops.add(destinationStop);
+            }
+            if (!missingStops.isEmpty()) {
+                trainStopRepository.saveAll(missingStops);
+            }
+
             Coach coach = coachRepository.findByTrain_TrainIdAndCoachNumber(train.getTrainId(), "B1")
                     .orElseGet(() -> {
                         Coach newCoach = new Coach();
@@ -109,13 +154,17 @@ public class RailwayBookingApplication {
                         return coachRepository.save(newCoach);
                     });
 
-            LocalDate journeyDate = LocalDate.now().plusDays(2);
-            boolean exists = journeyRepository.existsByTrain_TrainIdAndFromStation_StationIdAndToStation_StationIdAndJourneyDate(
-                    train.getTrainId(), fromStation.getStationId(), toStation.getStationId(), journeyDate);
+            java.util.List<Journey> existingJourneys = journeyRepository.findAll().stream()
+                    .filter(j -> j.getTrain().getTrainId().equals(train.getTrainId()))
+                    .filter(j -> j.getFromStation().getStationId().equals(fromStation.getStationId()))
+                    .filter(j -> j.getToStation().getStationId().equals(toStation.getStationId()))
+                    .toList();
 
-            if (!exists) {
+            if (existingJourneys.isEmpty()) {
+                LocalDate journeyDate = LocalDate.now().plusDays(2);
                 Journey journey = new Journey();
                 journey.setTrain(train);
+                journey.setTrainRoute(route);
                 journey.setFromStation(fromStation);
                 journey.setToStation(toStation);
                 journey.setJourneyDate(journeyDate);
@@ -147,14 +196,15 @@ public class RailwayBookingApplication {
                     }
                 }
             } else {
-                journeyRepository.findByJourneyDate(journeyDate).stream()
-                        .filter(journey -> journey.getTrain().getTrainId().equals(train.getTrainId()))
-                        .filter(journey -> journey.getFromStation().getStationId().equals(fromStation.getStationId()))
-                        .filter(journey -> journey.getToStation().getStationId().equals(toStation.getStationId()))
-                        .findFirst()
-                        .filter(journey -> !journeyStopRepository.existsByJourney_JourneyId(journey.getJourneyId()))
-                        .ifPresent(journey -> seedJourneyStops(
-                                journey, fromStation, toStation, journeyStopRepository));
+                for (Journey journey : existingJourneys) {
+                    if (journey.getTrainRoute() == null) {
+                        journey.setTrainRoute(route);
+                        journeyRepository.save(journey);
+                    }
+                    if (!journeyStopRepository.existsByJourney_JourneyId(journey.getJourneyId())) {
+                        seedJourneyStops(journey, fromStation, toStation, journeyStopRepository);
+                    }
+                }
             }
         };
     }
