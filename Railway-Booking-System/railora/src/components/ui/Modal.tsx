@@ -148,7 +148,7 @@ export function Modal({
             ref={dialogRef}
             tabIndex={-1}
             className={cn(
-              'relative w-full rounded-2xl bg-white shadow-2xl border border-slate-200/80 overflow-hidden flex flex-col focus:outline-none max-h-[92vh]',
+              'relative w-full rounded-2xl bg-surface-card shadow-2xl border border-surface-border overflow-hidden flex flex-col focus:outline-none max-h-[92vh]',
               placement === 'bottom' && 'rounded-t-2xl rounded-b-none sm:rounded-2xl',
               maxWidthMap[maxWidth],
               className
