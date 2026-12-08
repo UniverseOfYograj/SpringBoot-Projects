@@ -6,23 +6,23 @@ import { ROUTES } from '@/lib/constants';
 const SYSTEMS = [
   {
     icon: Train,
-    title: 'Timetable search',
-    detail: 'Route searches use the configured timetable API. The interface does not invent train results or availability.',
+    title: 'Timetable & station search',
+    detail: 'Searches 4,500+ trains, 8,900+ stations, and 283K+ route stops stored in PostgreSQL, with Redis caching for fast route lookups and live station autocomplete.',
   },
   {
     icon: LockKeyhole,
-    title: 'Seat holds',
-    detail: 'Seat selection requests a time-limited hold from the booking service before passenger details are submitted.',
+    title: 'Segment-based seat holds',
+    detail: 'Seat selection places a time-limited hold per route segment using PostgreSQL pessimistic locking, preventing overlapping double-bookings on the same berth.',
   },
   {
     icon: WalletCards,
-    title: 'Payment paths',
-    detail: 'The application supports a configured payment gateway and a separate simulated test-payment path.',
+    title: 'Idempotent payment paths',
+    detail: 'Supports Razorpay webhook verification and a simulated test-payment flow, guarded by database idempotency constraints so retries never double-confirm.',
   },
   {
     icon: Database,
-    title: 'Booking records',
-    detail: 'Bookings, payment outcomes and journey data are managed by the backend service and its configured database.',
+    title: 'Auth & transactional records',
+    detail: 'Uses in-memory JWT access tokens, HttpOnly refresh cookies, 15-minute inactivity auto-logout, and a transactional outbox for reliable booking records.',
   },
 ] as const;
 
