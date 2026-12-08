@@ -12,7 +12,7 @@ import { QueryClientContext } from '@tanstack/react-query';
 import { authApi } from './api';
 import { purgeUserScopedCaches } from './cachePurge';
 import { defaultSessionStore, getAccessToken, getSession } from './session';
-import { authSync, getErrorHttpStatus, isDefinitiveAuthError } from './sync';
+import { authSync, isDefinitiveAuthError } from './sync';
 import type { AuthState, LoginCredentials } from './types';
 
 export interface AuthContextValue {
@@ -22,6 +22,9 @@ export interface AuthContextValue {
   logoutAll: () => Promise<void>;
   retrySession: () => Promise<void>;
 }
+
+const INACTIVITY_TIMEOUT_MS = 15 * 60 * 1000;
+const LAST_ACTIVITY_STORAGE_KEY = 'railora_last_activity_ms';
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
@@ -199,6 +202,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(async () => {
+    try {
+      window.localStorage.removeItem(LAST_ACTIVITY_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
     authSync.broadcastLogout();
     purgeUserScopedCaches(queryClientRef.current);
     if (mountedRef.current) {
@@ -214,35 +222,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logoutAll = useCallback(async () => {
-    const refreshForLogoutAll = async (failedToken: string | null): Promise<string> => {
-      return authSync.coordinateRefresh({
-        failedToken,
-        executeRefresh: async () => {
-          if (typeof authApi.refresh !== 'function') {
-            return undefined;
-          }
-          return authApi.refresh(undefined);
-        },
-      });
-    };
-
+    const activeToken = getAccessToken();
     if (typeof authApi.logoutAll === 'function') {
-      let activeToken = getAccessToken();
-      if (!activeToken || !defaultSessionStore.isTokenFreshForReplacement(null)) {
-        activeToken = await refreshForLogoutAll(activeToken);
-      }
-
-      try {
-        await authApi.logoutAll(activeToken);
-      } catch (error) {
-        if (getErrorHttpStatus(error) !== 401) {
-          throw error;
-        }
-        const refreshedToken = await refreshForLogoutAll(activeToken);
-        await authApi.logoutAll(refreshedToken);
-      }
+      await authApi.logoutAll(activeToken);
     }
-
     const notice = 'You have been signed out from all devices.';
     authSync.broadcastLogout({ notice });
     purgeUserScopedCaches(queryClientRef.current);
@@ -254,6 +237,65 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const retrySession = useCallback(async () => {
     await runHydration();
   }, [runHydration]);
+
+  useEffect(() => {
+    if (state.status !== 'authenticated') return;
+
+    const now = Date.now();
+    try {
+      const lastRaw = window.localStorage.getItem(LAST_ACTIVITY_STORAGE_KEY);
+      if (lastRaw) {
+        const lastMs = Number(lastRaw);
+        if (Number.isFinite(lastMs) && now - lastMs >= INACTIVITY_TIMEOUT_MS) {
+          void logout();
+          return;
+        }
+      }
+      window.localStorage.setItem(LAST_ACTIVITY_STORAGE_KEY, String(now));
+    } catch {
+      // Ignore storage errors
+    }
+
+    let timerId = window.setTimeout(() => {
+      void logout();
+    }, INACTIVITY_TIMEOUT_MS);
+
+    let lastWriteMs = now;
+    const recordActivity = () => {
+      const current = Date.now();
+      window.clearTimeout(timerId);
+      timerId = window.setTimeout(() => {
+        void logout();
+      }, INACTIVITY_TIMEOUT_MS);
+
+      if (current - lastWriteMs >= 10_000) {
+        lastWriteMs = current;
+        try {
+          window.localStorage.setItem(LAST_ACTIVITY_STORAGE_KEY, String(current));
+        } catch {
+          // Ignore storage errors
+        }
+      }
+    };
+
+    const events: Array<keyof WindowEventMap> = [
+      'mousemove',
+      'keydown',
+      'click',
+      'scroll',
+      'touchstart',
+    ];
+    for (const eventName of events) {
+      window.addEventListener(eventName, recordActivity, { passive: true });
+    }
+
+    return () => {
+      window.clearTimeout(timerId);
+      for (const eventName of events) {
+        window.removeEventListener(eventName, recordActivity);
+      }
+    };
+  }, [state.status, logout]);
 
   const value = useMemo(
     () => ({ state, login, logout, logoutAll, retrySession }),

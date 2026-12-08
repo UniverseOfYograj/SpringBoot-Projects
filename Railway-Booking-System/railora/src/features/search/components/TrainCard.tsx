@@ -72,7 +72,7 @@ export function TrainCard({
         {/* ── Card Header: Train Number, Name & Route Badges ── */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-surface-border/60 pb-4">
           <div className="flex flex-wrap items-center gap-2.5">
-            <span className="inline-flex items-center rounded-md bg-navy-700 px-2.5 py-1 font-mono text-xs font-bold text-white tracking-wider">
+            <span className="inline-flex items-center rounded-md bg-cobalt-600 px-2.5 py-1 font-mono text-xs font-bold text-white tracking-wider">
               {train.trainNumber}
             </span>
             <h3 className="text-base sm:text-lg font-bold text-ink-primary tracking-tight">

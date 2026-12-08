@@ -71,13 +71,4 @@ export type AuthSyncMessage =
       generation?: number;
       reason?: AuthErrorReason;
       notice?: string;
-    }
-  | {
-      type: 'REFRESH_STARTED';
-      senderId: string;
-      expiresAtMs: number;
-    }
-  | {
-      type: 'REFRESH_FINISHED';
-      senderId: string;
     };

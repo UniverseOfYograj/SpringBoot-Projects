@@ -3,6 +3,7 @@ import axios from 'axios';
 import { Link } from 'react-router-dom';
 import { AlertTriangle, Train, ArrowRight, RefreshCw, Compass, SlidersHorizontal, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+import { ContinuousTrainLoader } from '@/components/ui/ContinuousTrainLoader';
 import { Modal } from '@/components/ui/Modal';
 import { ROUTES } from '@/lib/constants';
 import { TrainCard } from './TrainCard';
@@ -148,10 +149,16 @@ export function TrainList({
         className="space-y-4"
         aria-label="Searching for trains"
       >
-        <div className="flex items-center justify-between px-1">
-          <p className="text-sm font-medium text-ink-muted animate-pulse">
-            Searching scheduled trains between <span className="font-mono font-bold text-ink-primary">{fromCode || 'origin'}</span> and <span className="font-mono font-bold text-ink-primary">{toCode || 'destination'}</span>...
-          </p>
+        <div className="rounded-card border border-surface-border bg-surface-card p-6 shadow-e1">
+          <ContinuousTrainLoader
+            from={fromCode || undefined}
+            to={toCode || undefined}
+            message={
+              fromCode && toCode
+                ? `Searching trains from ${fromCode} to ${toCode}…`
+                : 'Searching scheduled trains…'
+            }
+          />
         </div>
         <div className="space-y-4 opacity-90">
           <TrainCardSkeleton />
@@ -369,7 +376,7 @@ export function TrainList({
         </div>
       </div>
 
-      <div className="rounded-card border border-amber-200 bg-amber-50/70 p-4 text-sm text-ink-secondary flex flex-col md:flex-row md:items-center md:justify-between gap-3 shadow-e1">
+      <div className="rounded-card border border-surface-border bg-surface-card p-4 text-sm text-ink-secondary flex flex-col md:flex-row md:items-center md:justify-between gap-3 shadow-e1">
         <div className="flex items-start gap-2.5">
           <Train size={16} className="text-cobalt-500 shrink-0 mt-0.5" aria-hidden="true" />
           <div className="space-y-0.5">

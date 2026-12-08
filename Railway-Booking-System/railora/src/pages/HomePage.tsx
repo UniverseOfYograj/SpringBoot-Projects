@@ -34,11 +34,11 @@ export default function HomePage() {
               >
                 Know where you sit before you board.
               </h1>
-              <p className="mt-5 max-w-xl text-lg leading-relaxed text-ink-secondary">
-                Find a route, choose from the seats returned for your journey, and keep your trip details together.
+              <p className="mt-4 max-w-xl text-lg leading-relaxed text-ink-secondary">
+                Search trains, pick your exact berth, and manage trips in one place.
               </p>
 
-              <div className="mt-9 flex max-w-xl items-center gap-4 text-sm text-ink-muted" aria-hidden="true">
+              <div className="mt-8 hidden max-w-xl items-center gap-4 text-sm text-ink-muted lg:flex" aria-hidden="true">
                 <span className="shrink-0 font-mono uppercase tracking-wide">Your origin</span>
                 <span className="route-line route-line-draw flex-1" />
                 <span className="shrink-0 font-mono uppercase tracking-wide">Your destination</span>

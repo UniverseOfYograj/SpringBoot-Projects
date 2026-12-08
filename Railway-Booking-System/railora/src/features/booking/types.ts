@@ -187,10 +187,6 @@ export interface PublicPnrResponseDTO {
   passengers?: PublicPassengerDTO[];
 }
 
-export type PnrEnquiryPassengerDTO = PublicPassengerDTO | PassengerResponseDTO;
-
-export type PnrEnquiryResponseDTO = PublicPnrResponseDTO | BookingDetailResponseDTO;
-
 export interface BookingDetailResponseDTO {
   bookingId: number;
   bookingRef: string;

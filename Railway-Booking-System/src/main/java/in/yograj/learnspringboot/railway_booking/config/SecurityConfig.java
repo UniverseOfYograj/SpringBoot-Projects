@@ -115,7 +115,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/livez", "/readyz").permitAll()
                         .requestMatchers("/actuator/prometheus").hasRole("ADMIN")
-                        .requestMatchers(HttpMethod.GET, "/api/trains/**", "/api/coaches/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/trains/**", "/api/coaches/**", "/api/stations/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/bookings/pnr/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login", "/api/auth/refresh", "/api/auth/logout").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/logout-all").authenticated()

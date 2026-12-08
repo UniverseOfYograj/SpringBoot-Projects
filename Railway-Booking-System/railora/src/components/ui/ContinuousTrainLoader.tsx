@@ -31,10 +31,10 @@ export function ContinuousTrainLoader({
     >
       {/* Journey Segment Tag (if provided) */}
       {from && to && (
-        <div className="mb-4 inline-flex items-center gap-2.5 rounded-full bg-slate-900/90 border border-cobalt-500/20 px-3.5 py-1 text-xs font-mono shadow-e1">
-          <span className="font-bold text-cobalt-300">{from}</span>
-          <span className="text-slate-500 text-xs tracking-widest uppercase">➔</span>
-          <span className="font-bold text-cobalt-300">{to}</span>
+        <div className="mb-4 inline-flex items-center gap-2.5 rounded-full bg-cobalt-50 border border-cobalt-200 dark:bg-slate-900/90 dark:border-cobalt-500/20 px-3.5 py-1 text-xs font-mono shadow-e1">
+          <span className="font-bold text-cobalt-700 dark:text-cobalt-300">{from}</span>
+          <span className="text-cobalt-400 dark:text-slate-500 text-xs tracking-widest uppercase">➔</span>
+          <span className="font-bold text-cobalt-700 dark:text-cobalt-300">{to}</span>
         </div>
       )}
 

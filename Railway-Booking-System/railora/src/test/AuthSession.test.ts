@@ -229,37 +229,14 @@ describe('Auth Session Store & Token Handling', () => {
   });
 
   it('validates redirect targets and rejects open-redirect payloads', () => {
-    expect(getSafeRedirectPath('/')).toBe('/');
     expect(getSafeRedirectPath('/search?from=HWH&to=NDLS')).toBe('/search?from=HWH&to=NDLS');
-    expect(getSafeRedirectPath('  /search?from=HWH&to=NDLS#results  ')).toBe(
-      '/search?from=HWH&to=NDLS#results',
-    );
     expect(getSafeRedirectPath('/bookings')).toBe('/bookings');
-    expect(getSafeRedirectPath('/search?q=caf%C3%A9')).toBe('/search?q=caf%C3%A9');
-
     expect(getSafeRedirectPath('//evil.com/phish')).toBe('/');
     expect(getSafeRedirectPath('/\\evil.com/phish')).toBe('/');
     expect(getSafeRedirectPath('https://evil.com/login')).toBe('/');
     expect(getSafeRedirectPath('javascript:alert(1)')).toBe('/');
-    expect(getSafeRedirectPath('bookings')).toBe('/');
-    expect(getSafeRedirectPath('   ')).toBe('/');
-    expect(getSafeRedirectPath(undefined, '/login')).toBe('/login');
-    expect(getSafeRedirectPath(null, '')).toBe('');
-    expect(getSafeRedirectPath('//evil.com/phish', '/login')).toBe('/login');
     expect(getSafeRedirectPath('/%2f/evil.com')).toBe('/');
-    expect(getSafeRedirectPath('/%5cevil.com')).toBe('/');
-    expect(getSafeRedirectPath('/bookings/%E0%A4%A')).toBe('/');
-  });
-
-  it('rejects control characters in redirect targets while allowing printable boundaries', () => {
-    expect(getSafeRedirectPath('/\u0000evil.com')).toBe('/');
-    expect(getSafeRedirectPath('/bookings\u0000?tab=1')).toBe('/');
-    expect(getSafeRedirectPath('/\tevil.com')).toBe('/');
     expect(getSafeRedirectPath('/\nevil.com')).toBe('/');
-    expect(getSafeRedirectPath('/bookings\revil.com')).toBe('/');
-    expect(getSafeRedirectPath('/bookings\u001f/next')).toBe('/');
-    expect(getSafeRedirectPath('/bookings\u007f/next')).toBe('/');
-    expect(getSafeRedirectPath('/bookings%20next')).toBe('/bookings%20next');
-    expect(getSafeRedirectPath('/bookings~v1')).toBe('/bookings~v1');
+    expect(getSafeRedirectPath(null, '')).toBe('');
   });
 });

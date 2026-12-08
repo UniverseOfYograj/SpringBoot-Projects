@@ -12,6 +12,35 @@ import type { TrainSearchResponseDTO, SearchTrainsOptions } from './types';
  * Supports both station-pair searches and unified direct train searches.
  * Supports optional AbortSignal for request cancellation during rapid searches.
  */
+import type { StationOption } from './utils';
+
+export interface StationSuggestionDTO {
+  code: string;
+  name: string;
+  city?: string | null;
+  state?: string | null;
+}
+
+/**
+ * Searches stations from the backend database by code, name, city, or state.
+ */
+export async function searchStations(
+  query: string,
+  signal?: AbortSignal,
+): Promise<StationOption[]> {
+  const trimmed = query.trim();
+  if (!trimmed) return [];
+  const response = await apiClient.get<StationSuggestionDTO[]>('/stations/search', {
+    params: { q: trimmed, limit: 8 },
+    signal,
+  });
+  return (response.data ?? []).map((s) => ({
+    code: s.code,
+    name: s.name,
+    city: [s.city, s.state].filter(Boolean).join(', ') || s.name,
+  }));
+}
+
 export async function searchTrains(
   fromOrOptions: string | SearchTrainsOptions,
   toOrSignal?: string | AbortSignal,

@@ -3,7 +3,6 @@ package in.yograj.learnspringboot.railway_booking.controller;
 import in.yograj.learnspringboot.railway_booking.exception.BadRequestException;
 import in.yograj.learnspringboot.railway_booking.exception.DuplicateUserException;
 import in.yograj.learnspringboot.railway_booking.exception.InvalidRefreshTokenException;
-import in.yograj.learnspringboot.railway_booking.exception.PnrRateLimitException;
 import in.yograj.learnspringboot.railway_booking.exception.RegistrationRateLimitException;
 import in.yograj.learnspringboot.railway_booking.exception.ResourceNotFoundException;
 import in.yograj.learnspringboot.railway_booking.integration.railradar.exception.RailRadarSyncException;
@@ -193,17 +192,6 @@ class GlobalExceptionHandlerTests {
     }
 
     @Test
-    @DisplayName("PnrRateLimitException returns 429 Too Many Requests with Retry-After")
-    void handlePnrRateLimitReturns429WithRetryAfter() throws Exception {
-        mockMvc.perform(get("/test/pnr-rate-limit"))
-                .andExpect(status().isTooManyRequests())
-                .andExpect(header().string("Retry-After", "15"))
-                .andExpect(jsonPath("$.status").value(429))
-                .andExpect(jsonPath("$.error").value("Too Many Requests"))
-                .andExpect(jsonPath("$.path").value("/test/pnr-rate-limit"));
-    }
-
-    @Test
     @DisplayName("InvalidRefreshTokenException returns 401 Unauthorized and clears refresh cookie")
     void handleInvalidRefreshTokenReturns401AndClearsCookie() throws Exception {
         mockMvc.perform(get("/test/invalid-refresh-token"))
@@ -278,11 +266,6 @@ class GlobalExceptionHandlerTests {
         @GetMapping("/registration-rate-limit")
         void throwRegistrationRateLimit() {
             throw new RegistrationRateLimitException("Too many registration attempts", 42L);
-        }
-
-        @GetMapping("/pnr-rate-limit")
-        void throwPnrRateLimit() {
-            throw new PnrRateLimitException("Too many PNR enquiries", 15L);
         }
 
         @GetMapping("/invalid-refresh-token")

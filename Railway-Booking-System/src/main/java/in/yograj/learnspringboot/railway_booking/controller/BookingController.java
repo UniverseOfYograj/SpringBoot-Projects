@@ -6,14 +6,13 @@ import in.yograj.learnspringboot.railway_booking.dto.CreateBookingRequestDTO;
 import in.yograj.learnspringboot.railway_booking.dto.PageResponseDTO;
 import in.yograj.learnspringboot.railway_booking.dto.PaymentRequestDTO;
 import in.yograj.learnspringboot.railway_booking.dto.PaymentResponseDTO;
-import in.yograj.learnspringboot.railway_booking.dto.PublicPnrResponseDTO;
 import in.yograj.learnspringboot.railway_booking.dto.RazorpayOrderResponseDTO;
 import in.yograj.learnspringboot.railway_booking.dto.RazorpayPaymentStatusDTO;
 import in.yograj.learnspringboot.railway_booking.dto.RazorpayVerifyRequestDTO;
 import in.yograj.learnspringboot.railway_booking.dto.SimulatedPaymentRequestDTO;
 import in.yograj.learnspringboot.railway_booking.dto.SimulatedPaymentSummaryDTO;
-import in.yograj.learnspringboot.railway_booking.security.PnrRateLimiter;
 import in.yograj.learnspringboot.railway_booking.security.ClientIpResolver;
+import in.yograj.learnspringboot.railway_booking.security.PnrRateLimiter;
 import in.yograj.learnspringboot.railway_booking.service.BookingService;
 import in.yograj.learnspringboot.railway_booking.service.RazorpayPaymentService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -108,11 +107,8 @@ public class BookingController {
             @RequestBody(required = false) SimulatedPaymentRequestDTO request,
             Authentication authentication) {
         String idempotencyKey = request != null ? request.idempotencyKey() : null;
-        String paymentMethod = request != null
-                ? (request.paymentMethod() != null ? request.paymentMethod() : request.reason())
-                : null;
         return ResponseEntity.ok(bookingService.processSimulatedPaymentSuccess(
-                bookingRef, idempotencyKey, paymentMethod, authentication.getName()));
+                bookingRef, idempotencyKey, authentication.getName()));
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -123,9 +119,8 @@ public class BookingController {
             Authentication authentication) {
         String idempotencyKey = request != null ? request.idempotencyKey() : null;
         String reason = request != null ? request.reason() : null;
-        String paymentMethod = request != null ? request.paymentMethod() : null;
         return ResponseEntity.ok(bookingService.processSimulatedPaymentFailure(
-                bookingRef, idempotencyKey, reason, paymentMethod, authentication.getName()));
+                bookingRef, idempotencyKey, reason, authentication.getName()));
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -164,12 +159,11 @@ public class BookingController {
     }
 
     public ResponseEntity<BookingDetailResponseDTO> getBookingByPnr(String pnr, Authentication authentication) {
-        String username = authentication != null ? authentication.getName() : null;
-        return ResponseEntity.ok(bookingService.getBookingByPnr(pnr, username));
+        return getBookingByPnr(pnr, authentication, null);
     }
 
     @GetMapping("/pnr/{pnr}")
-    public ResponseEntity<?> getBookingByPnr(
+    public ResponseEntity<BookingDetailResponseDTO> getBookingByPnr(
             @PathVariable String pnr,
             Authentication authentication,
             HttpServletRequest request) {
@@ -177,15 +171,7 @@ public class BookingController {
             pnrRateLimiter.checkAllowed(clientIpResolver.resolve(request));
         }
         String username = authentication != null ? authentication.getName() : null;
-        if (username == null) {
-            return ResponseEntity.ok(bookingService.getPublicPnr(pnr));
-        }
-        BookingDetailResponseDTO detail = bookingService.getBookingByPnr(pnr, username);
-        if (detail.userId() == null) {
-            PublicPnrResponseDTO publicResponse = bookingService.getPublicPnr(pnr);
-            return ResponseEntity.ok(publicResponse);
-        }
-        return ResponseEntity.ok(detail);
+        return ResponseEntity.ok(bookingService.getBookingByPnr(pnr, username));
     }
 
     @PreAuthorize("isAuthenticated()")

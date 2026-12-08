@@ -3,15 +3,8 @@ import type { AuthErrorReason, AuthResponse, AuthSyncMessage } from './types';
 
 export const AUTH_REFRESH_LOCK_NAME = 'railora_auth_refresh';
 export const AUTH_SYNC_CHANNEL_NAME = 'railora_auth_sync';
-export const REFRESH_LOCK_STORAGE_KEY = 'railora_refresh_lock';
 export const REFRESH_REQUEST_TIMEOUT_MS = 90_000;
 export const SLOW_WAKEUP_THRESHOLD_MS = 3_000;
-export const FALLBACK_LOCK_WAIT_MS = 5_000;
-
-interface FallbackRefreshLease {
-  owner: string;
-  expiresAtMs: number;
-}
 
 export type AuthSyncEvent =
   | { type: 'TOKEN_REFRESHED'; accessToken: string; generation: number }
@@ -42,8 +35,6 @@ export interface AuthSyncCoordinatorOptions {
   now?: () => number;
   yieldTick?: () => Promise<void>;
   slowWakeUpMs?: number;
-  fallbackLockWaitMs?: number;
-  fallbackLockLeaseMs?: number;
 }
 
 export function getErrorHttpStatus(error: unknown): number | undefined {
@@ -161,73 +152,11 @@ export function createAuthSyncCoordinator(
   const now = options.now ?? (() => Date.now());
   const yieldTick = options.yieldTick ?? defaultYieldTick;
   const slowWakeUpMs = options.slowWakeUpMs ?? SLOW_WAKEUP_THRESHOLD_MS;
-  const fallbackLockWaitMs = options.fallbackLockWaitMs ?? FALLBACK_LOCK_WAIT_MS;
-  const fallbackLockLeaseMs = options.fallbackLockLeaseMs ?? REFRESH_REQUEST_TIMEOUT_MS;
 
   const listeners = new Set<AuthSyncListener>();
   let channel: BroadcastChannelLike | null = null;
   let inFlightRefreshPromise: Promise<string> | null = null;
   let inFlightHydrationPromise: Promise<HydrationOutcome> | null = null;
-  const activePeerLocks = new Map<string, number>();
-
-  function readFallbackLease(): FallbackRefreshLease | null {
-    try {
-      if (typeof window === 'undefined' || !window.localStorage) return null;
-      const raw = window.localStorage.getItem(REFRESH_LOCK_STORAGE_KEY);
-      if (!raw) return null;
-      const parsed = JSON.parse(raw) as Partial<FallbackRefreshLease>;
-      if (
-        typeof parsed.owner === 'string' &&
-        parsed.owner.length > 0 &&
-        typeof parsed.expiresAtMs === 'number' &&
-        Number.isFinite(parsed.expiresAtMs)
-      ) {
-        if (parsed.expiresAtMs <= now()) {
-          window.localStorage.removeItem(REFRESH_LOCK_STORAGE_KEY);
-          return null;
-        }
-        return { owner: parsed.owner, expiresAtMs: parsed.expiresAtMs };
-      }
-      return null;
-    } catch {
-      return null;
-    }
-  }
-
-  function writeFallbackLease(lease: FallbackRefreshLease): void {
-    try {
-      if (typeof window !== 'undefined' && window.localStorage) {
-        window.localStorage.setItem(REFRESH_LOCK_STORAGE_KEY, JSON.stringify(lease));
-      }
-    } catch {
-      // Ignore storage write failures in restricted environments
-    }
-  }
-
-  function clearFallbackLease(expectedOwner: string): void {
-    try {
-      if (typeof window === 'undefined' || !window.localStorage) return;
-      const current = readFallbackLease();
-      if (!current || current.owner === expectedOwner) {
-        window.localStorage.removeItem(REFRESH_LOCK_STORAGE_KEY);
-      }
-    } catch {
-      // Ignore storage cleanup failures
-    }
-  }
-
-  function hasActivePeerRefreshLock(): boolean {
-    const currentNow = now();
-    for (const [peerId, expiresAt] of Array.from(activePeerLocks.entries())) {
-      if (expiresAt <= currentNow) {
-        activePeerLocks.delete(peerId);
-      } else {
-        return true;
-      }
-    }
-    const stored = readFallbackLease();
-    return Boolean(stored && stored.owner !== senderId);
-  }
 
   function emit(event: AuthSyncEvent): void {
     for (const listener of Array.from(listeners)) {
@@ -240,24 +169,7 @@ export function createAuthSyncCoordinator(
     const msg = raw as Partial<AuthSyncMessage>;
     if (msg.senderId === senderId) return;
 
-    if (msg.type === 'REFRESH_STARTED') {
-      if (typeof msg.senderId === 'string' && typeof msg.expiresAtMs === 'number') {
-        activePeerLocks.set(msg.senderId, msg.expiresAtMs);
-      }
-      return;
-    }
-
-    if (msg.type === 'REFRESH_FINISHED') {
-      if (typeof msg.senderId === 'string') {
-        activePeerLocks.delete(msg.senderId);
-      }
-      return;
-    }
-
     if (msg.type === 'TOKEN_REFRESHED') {
-      if (typeof msg.senderId === 'string') {
-        activePeerLocks.delete(msg.senderId);
-      }
       if (
         typeof msg.accessToken !== 'string' ||
         typeof msg.generation !== 'number'
@@ -335,39 +247,7 @@ export function createAuthSyncCoordinator(
     if (locks) {
       return locks.request(AUTH_REFRESH_LOCK_NAME, task);
     }
-
-    // Best-effort fallback when Web Locks are unavailable (legacy browsers):
-    // wait for any active peer lease instead of firing parallel refresh rotations,
-    // and fail closed if contention persists past the wait budget.
-    const metaOnEntry = sessionStore.readRefreshMeta()?.generation ?? 0;
-    const waitDeadline = now() + fallbackLockWaitMs;
-    let pollCount = 0;
-    const maxPolls = 500;
-    while (hasActivePeerRefreshLock()) {
-      const latestMetaGen = sessionStore.readRefreshMeta()?.generation ?? 0;
-      if (latestMetaGen > metaOnEntry) {
-        break;
-      }
-      if (now() >= waitDeadline || pollCount >= maxPolls) {
-        throw createAuthRejectionError(
-          'Session refresh is already in progress in another tab. Please retry.',
-          503,
-        );
-      }
-      pollCount += 1;
-      await yieldTick();
-    }
-
-    const leaseExpiresAt = now() + fallbackLockLeaseMs;
-    writeFallbackLease({ owner: senderId, expiresAtMs: leaseExpiresAt });
-    postSyncMessage({ type: 'REFRESH_STARTED', senderId, expiresAtMs: leaseExpiresAt });
-
-    try {
-      return await task();
-    } finally {
-      clearFallbackLease(senderId);
-      postSyncMessage({ type: 'REFRESH_FINISHED', senderId });
-    }
+    return task();
   }
 
   function publishTokenRefreshed(response: AuthResponse): {

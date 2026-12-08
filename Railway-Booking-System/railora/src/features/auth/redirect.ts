@@ -1,15 +1,5 @@
 import { ROUTES } from '@/lib/constants';
 
-function containsControlCharacter(value: string): boolean {
-  for (let i = 0; i < value.length; i += 1) {
-    const code = value.charCodeAt(i);
-    if (code <= 0x1f || code === 0x7f) {
-      return true;
-    }
-  }
-  return false;
-}
-
 /**
  * Validates a redirect target so login and registration flows only navigate
  * to internal same-origin relative paths and reject open-redirect payloads.
@@ -23,7 +13,7 @@ export function getSafeRedirectPath(
   if (!candidate.startsWith('/') || candidate.startsWith('//') || candidate.startsWith('/\\')) {
     return fallback;
   }
-  if (containsControlCharacter(candidate)) {
+  if (/[\u0000-\u001f\u007f]/.test(candidate)) {
     return fallback;
   }
 

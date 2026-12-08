@@ -6,7 +6,6 @@ import in.yograj.learnspringboot.railway_booking.exception.DuplicateUserExceptio
 import in.yograj.learnspringboot.railway_booking.exception.InvalidAdmissionPassException;
 import in.yograj.learnspringboot.railway_booking.exception.InvalidRefreshTokenException;
 import in.yograj.learnspringboot.railway_booking.exception.LoginRateLimitException;
-import in.yograj.learnspringboot.railway_booking.exception.PnrRateLimitException;
 import in.yograj.learnspringboot.railway_booking.exception.QueueUnavailableException;
 import in.yograj.learnspringboot.railway_booking.exception.QueueRateLimitException;
 import in.yograj.learnspringboot.railway_booking.exception.RegistrationRateLimitException;
@@ -99,20 +98,6 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(RegistrationRateLimitException.class)
     public ResponseEntity<ApiErrorResponse> handleRegistrationRateLimit(
             RegistrationRateLimitException ex, HttpServletRequest request) {
-        ApiErrorResponse body = ApiErrorResponse.of(
-                HttpStatus.TOO_MANY_REQUESTS.value(),
-                HttpStatus.TOO_MANY_REQUESTS.getReasonPhrase(),
-                ex.getMessage(),
-                request.getRequestURI()
-        );
-        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
-                .header("Retry-After", String.valueOf(ex.getRetryAfterSeconds()))
-                .body(body);
-    }
-
-    @ExceptionHandler(PnrRateLimitException.class)
-    public ResponseEntity<ApiErrorResponse> handlePnrRateLimit(
-            PnrRateLimitException ex, HttpServletRequest request) {
         ApiErrorResponse body = ApiErrorResponse.of(
                 HttpStatus.TOO_MANY_REQUESTS.value(),
                 HttpStatus.TOO_MANY_REQUESTS.getReasonPhrase(),

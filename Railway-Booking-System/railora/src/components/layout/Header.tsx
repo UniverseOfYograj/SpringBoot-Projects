@@ -32,7 +32,7 @@ export default function Header() {
             className="inline-flex min-h-11 items-center gap-2 rounded-md text-ink-primary focus-visible:ring-2 focus-visible:ring-cobalt-500"
             aria-label="Railora — go to homepage"
           >
-            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-navy text-white">
+            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-cobalt-600 text-white">
               <TrainFront size={18} aria-hidden="true" />
             </span>
             <span className="font-serif text-2xl leading-none">Railora</span>

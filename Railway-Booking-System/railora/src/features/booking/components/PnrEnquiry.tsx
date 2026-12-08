@@ -17,7 +17,7 @@ import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Card, CardContent } from '@/components/ui/Card';
 import { bookingApi } from '@/features/booking/api';
-import type { PnrEnquiryPassengerDTO, PnrEnquiryResponseDTO } from '@/features/booking/types';
+import type { PublicPnrResponseDTO } from '@/features/booking/types';
 import { ROUTES } from '@/lib/constants';
 
 export interface PnrEnquiryProps {
@@ -25,44 +25,12 @@ export interface PnrEnquiryProps {
   onClear?: () => void;
 }
 
-function getPassengerKey(passenger: PnrEnquiryPassengerDTO, index: number): string | number {
-  if ('passengerId' in passenger && passenger.passengerId !== undefined) {
-    return passenger.passengerId;
-  }
-  if ('passengerNumber' in passenger && passenger.passengerNumber !== undefined) {
-    return passenger.passengerNumber;
-  }
-  return index;
-}
-
-function getPassengerDisplayNumber(passenger: PnrEnquiryPassengerDTO, index: number): number {
-  return 'passengerNumber' in passenger && passenger.passengerNumber
-    ? passenger.passengerNumber
-    : index + 1;
-}
-
-function getPassengerDisplayName(passenger: PnrEnquiryPassengerDTO): string {
-  if ('maskedName' in passenger && passenger.maskedName) {
-    return passenger.maskedName;
-  }
-  if ('fullName' in passenger && passenger.fullName) {
-    return passenger.fullName;
-  }
-  return 'Passenger';
-}
-
-function getPassengerStatus(passenger: PnrEnquiryPassengerDTO, fallbackStatus: string): string {
-  return 'bookingStatus' in passenger && passenger.bookingStatus
-    ? passenger.bookingStatus
-    : fallbackStatus;
-}
-
 export function PnrEnquiry({ initialPnr, onClear }: PnrEnquiryProps) {
   const [pnrInput, setPnrInput] = useState(initialPnr || '');
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [apiError, setApiError] = useState<{ status?: number; message: string } | null>(null);
-  const [booking, setBooking] = useState<PnrEnquiryResponseDTO | null>(null);
+  const [booking, setBooking] = useState<PublicPnrResponseDTO | null>(null);
 
   // Auto-search if initialPnr is passed and valid
   useEffect(() => {
@@ -425,11 +393,11 @@ export function PnrEnquiry({ initialPnr, onClear }: PnrEnquiryProps) {
                   <div className="space-y-1.5">
                     {booking.passengers.map((p, idx) => (
                       <div
-                        key={getPassengerKey(p, idx)}
+                        key={p.passengerNumber || idx}
                         className="flex items-center justify-between text-xs bg-surface-card px-3 py-1.5 rounded-lg border border-surface-border/40"
                       >
                         <span className="font-medium text-ink-primary">
-                          {getPassengerDisplayNumber(p, idx)}. {getPassengerDisplayName(p)}
+                          {p.passengerNumber || idx + 1}. {p.maskedName}
                         </span>
                         <div className="flex items-center gap-2">
                           <span className="font-mono font-semibold text-navy-700">
@@ -437,7 +405,7 @@ export function PnrEnquiry({ initialPnr, onClear }: PnrEnquiryProps) {
                             {p.seatType ? ` (${p.seatType})` : ''}
                           </span>
                           <span className="text-xs font-semibold px-1.5 py-0.5 rounded bg-cobalt-50 text-cobalt-600 border border-cobalt-200">
-                            {getPassengerStatus(p, booking.bookingStatus)}
+                            {p.bookingStatus}
                           </span>
                         </div>
                       </div>

@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { MapPin, ArrowRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { searchStations } from '../api';
 import type { StationOption } from '../utils';
 
 export interface RouteSuggestion {
@@ -46,20 +47,60 @@ export function StationCombobox({
   const [isOpen, setIsOpen] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
+  const [remoteStations, setRemoteStations] = useState<StationOption[]>([]);
 
   useEffect(() => {
     if (!isEditing) setQuery(value);
   }, [isEditing, value]);
 
-  const selectedStation = stations.find((station) => station.code === value.toUpperCase());
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (!isOpen || trimmed.length < 2) {
+      setRemoteStations([]);
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      searchStations(trimmed, controller.signal)
+        .then((results) => {
+          setRemoteStations(results);
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) {
+            setRemoteStations([]);
+          }
+        });
+    }, 180);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [isOpen, query]);
+
+  const allStations = useMemo(() => {
+    const merged = new Map<string, StationOption>();
+    for (const station of remoteStations) {
+      merged.set(station.code, station);
+    }
+    for (const station of stations) {
+      if (!merged.has(station.code)) {
+        merged.set(station.code, station);
+      }
+    }
+    return Array.from(merged.values());
+  }, [remoteStations, stations]);
+
+  const selectedStation = allStations.find((station) => station.code === value.toUpperCase());
   const suggestions = useMemo<Suggestion[]>(() => {
     const normalized = query.trim().toLocaleLowerCase();
-    const stationMatches = stations
+    const stationMatches = allStations
       .filter((station) => !normalized
         || station.code.toLocaleLowerCase().startsWith(normalized)
         || station.name.toLocaleLowerCase().includes(normalized)
         || station.city.toLocaleLowerCase().includes(normalized))
-      .slice(0, normalized ? 5 : 3)
+      .slice(0, normalized ? 6 : 3)
       .map((station): Suggestion => ({ kind: 'station', station }));
     const routeMatches = routes
       .filter((route) => !normalized
@@ -69,7 +110,7 @@ export function StationCombobox({
       .slice(0, normalized ? 2 : 3)
       .map((route): Suggestion => ({ kind: 'route', route }));
     return [...routeMatches, ...stationMatches].slice(0, 6);
-  }, [query, routes, stations]);
+  }, [allStations, query, routes]);
 
   function closeSuggestions() {
     setIsOpen(false);
