@@ -54,7 +54,17 @@ export default function Footer() {
         </div>
 
         <div className="mt-8 flex flex-col gap-2 border-t border-surface-border pt-5 text-sm text-ink-muted sm:flex-row sm:items-center sm:justify-between">
-          <span>© {CURRENT_YEAR} Railora</span>
+          <span>
+            © {CURRENT_YEAR} Railora · Full-stack (Frontend &amp; Backend) by{' '}
+            <a
+              href="https://yograj-tripathi.pages.dev"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-medium text-ink-primary underline underline-offset-2 hover:text-cobalt-600 focus-visible:ring-2 focus-visible:ring-cobalt-500"
+            >
+              Yograj Tripathi
+            </a>
+          </span>
           <span>Independent demo · Simulated payment is a test mode, not a money transfer.</span>
         </div>
       </Container>
