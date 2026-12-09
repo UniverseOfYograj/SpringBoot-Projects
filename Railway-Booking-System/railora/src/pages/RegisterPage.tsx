@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowRight, Train } from 'lucide-react';
+import { ArrowRight, Eye, EyeOff, Train } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
@@ -29,6 +29,7 @@ export default function RegisterPage() {
   const [errors, setErrors] = useState<RegistrationErrors>({});
   const [formError, setFormError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   function validate(): RegistrationErrors {
     const nextErrors: RegistrationErrors = {};
@@ -169,17 +170,28 @@ export default function RegisterPage() {
                   value={fields.phoneNumber}
                   onChange={(event) => updateField('phoneNumber', event.target.value)}
                 />
-                <Input
-                  label="Password"
-                  name="password"
-                  type="password"
-                  autoComplete="new-password"
-                  required
-                  helperText="Must be between 8 and 72 characters"
-                  value={fields.password}
-                  error={errors.password}
-                  onChange={(event) => updateField('password', event.target.value)}
-                />
+                <div className="relative">
+                  <Input
+                    label="Password"
+                    name="password"
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete="new-password"
+                    required
+                    helperText="Must be between 8 and 72 characters"
+                    value={fields.password}
+                    error={errors.password}
+                    onChange={(event) => updateField('password', event.target.value)}
+                    className="pr-10"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    className="absolute right-2.5 top-[34px] rounded p-1 text-ink-muted hover:text-ink-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cobalt-500"
+                  >
+                    {showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
+                  </button>
+                </div>
                 <Button type="submit" variant="accent" size="lg" fullWidth isLoading={isSubmitting}>
                   {isSubmitting ? 'Creating account…' : 'Create account'}
                   {!isSubmitting && <ArrowRight size={17} aria-hidden="true" />}
