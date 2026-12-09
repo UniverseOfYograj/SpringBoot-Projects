@@ -29,13 +29,16 @@ for ($i = 1; $i -le $Concurrency; $i++) {
     try {
         $auth = Invoke-RestMethod -Uri "$BaseUrl/api/auth/login" -Method Post -ContentType "application/json" -Body $loginBody
     } catch {
+        $phone = "98{0:D8}" -f (Get-Random -Minimum 10000000 -Maximum 99999999)
         $registerBody = @{
-            username = $user
-            password = $Password
-            email    = "$user@example.com"
-            fullName = "Concurrency User $i"
+            username    = $user
+            password    = $Password
+            email       = "$user@example.com"
+            fullName    = "Concurrency User $i"
+            phoneNumber = $phone
         } | ConvertTo-Json
-        $auth = Invoke-RestMethod -Uri "$BaseUrl/api/auth/register" -Method Post -ContentType "application/json" -Body $registerBody
+        $null = Invoke-RestMethod -Uri "$BaseUrl/api/auth/register" -Method Post -ContentType "application/json" -Body $registerBody
+        $auth = Invoke-RestMethod -Uri "$BaseUrl/api/auth/login" -Method Post -ContentType "application/json" -Body $loginBody
     }
     $tokens += $auth.accessToken
 }
