@@ -6,38 +6,57 @@
 #>
 param(
     [string]$BaseUrl = "http://localhost:8080",
-    [string]$Username = "rama9",
-    [string]$Password = "Siyaram@2754",
+    [string]$UsernamePrefix = "concurrency_user",
+    [string]$Password = $env:RAILORA_PASSWORD,
     [long]$JourneyId = 1,
     [long]$SeatId = 1,
-    [string]$FromStationCode = "KMZ",
-    [string]$ToStationCode = "STA",
+    [long]$BoardingJourneyStopId = 1,
+    [long]$AlightingJourneyStopId = 2,
     [int]$Concurrency = 100
 )
 
 $ErrorActionPreference = "Stop"
 
-Write-Host "1. Logging in as $Username..." -ForegroundColor Cyan
-$loginBody = @{ username = $Username; password = $Password } | ConvertTo-Json
-$auth = Invoke-RestMethod -Uri "$BaseUrl/api/auth/login" -Method Post -ContentType "application/json" -Body $loginBody
-$token = $auth.accessToken
+if ([string]::IsNullOrWhiteSpace($Password)) {
+    throw "Password is required. Pass -Password <value> or set `$env:RAILORA_PASSWORD."
+}
+
+Write-Host "1. Preparing $Concurrency distinct user tokens..." -ForegroundColor Cyan
+$tokens = @()
+for ($i = 1; $i -le $Concurrency; $i++) {
+    $user = "$UsernamePrefix`_$i"
+    $loginBody = @{ username = $user; password = $Password } | ConvertTo-Json
+    try {
+        $auth = Invoke-RestMethod -Uri "$BaseUrl/api/auth/login" -Method Post -ContentType "application/json" -Body $loginBody
+    } catch {
+        $registerBody = @{
+            username = $user
+            password = $Password
+            email    = "$user@example.com"
+            fullName = "Concurrency User $i"
+        } | ConvertTo-Json
+        $auth = Invoke-RestMethod -Uri "$BaseUrl/api/auth/register" -Method Post -ContentType "application/json" -Body $registerBody
+    }
+    $tokens += $auth.accessToken
+}
 
 $holdUrl = "$BaseUrl/api/journeys/$JourneyId/seats/hold"
 $payload = @{
-    seatId          = $SeatId
-    fromStationCode = $FromStationCode
-    toStationCode   = $ToStationCode
+    seatId                 = $SeatId
+    boardingJourneyStopId  = $BoardingJourneyStopId
+    alightingJourneyStopId = $AlightingJourneyStopId
 } | ConvertTo-Json
 
-Write-Host "2. Firing $Concurrency parallel hold requests on Journey=$JourneyId Seat=$SeatId ($FromStationCode -> $ToStationCode)..." -ForegroundColor Cyan
+Write-Host "2. Firing $Concurrency parallel hold requests on Journey=$JourneyId Seat=$SeatId (Stops $BoardingJourneyStopId -> $AlightingJourneyStopId)..." -ForegroundColor Cyan
 
 Add-Type -AssemblyName System.Net.Http
 $client = [System.Net.Http.HttpClient]::new()
-$client.DefaultRequestHeaders.Authorization = [System.Net.Http.Headers.AuthenticationHeaderValue]::new("Bearer", $token)
 
-$tasks = 1..$Concurrency | ForEach-Object {
-    $content = [System.Net.Http.StringContent]::new($payload, [System.Text.Encoding]::UTF8, "application/json")
-    $client.PostAsync($holdUrl, $content)
+$tasks = for ($i = 0; $i -lt $Concurrency; $i++) {
+    $req = [System.Net.Http.HttpRequestMessage]::new([System.Net.Http.HttpMethod]::Post, $holdUrl)
+    $req.Headers.Authorization = [System.Net.Http.Headers.AuthenticationHeaderValue]::new("Bearer", $tokens[$i])
+    $req.Content = [System.Net.Http.StringContent]::new($payload, [System.Text.Encoding]::UTF8, "application/json")
+    $client.SendAsync($req)
 }
 
 [System.Threading.Tasks.Task]::WaitAll($tasks)

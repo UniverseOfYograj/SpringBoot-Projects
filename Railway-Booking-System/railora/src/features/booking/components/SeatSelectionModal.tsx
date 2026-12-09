@@ -521,6 +521,40 @@ export function SeatSelectionModal({
     };
   }, [authState.status, journey, selectedClassCode, selectedSeats.length, boardingStop?.journeyStopId, alightingStop?.journeyStopId]);
 
+  const modalRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const container = modalRef.current;
+    const focusableSelector =
+      'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    const focusables = container ? Array.from(container.querySelectorAll<HTMLElement>(focusableSelector)) : [];
+    focusables[0]?.focus();
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+        return;
+      }
+      if (e.key === 'Tab' && container) {
+        const currentFocusables = Array.from(container.querySelectorAll<HTMLElement>(focusableSelector));
+        if (currentFocusables.length === 0) return;
+        const first = currentFocusables[0];
+        const last = currentFocusables[currentFocusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   const currentClass = classes.find((c) => c.classCode === selectedClassCode) || null;
@@ -1050,7 +1084,10 @@ export function SeatSelectionModal({
       aria-modal="true"
       aria-labelledby="modal-headline"
     >
-      <div className="relative w-full max-w-3xl lg:max-w-4xl max-h-[90vh] flex flex-col rounded-2xl bg-surface-card shadow-2xl border border-surface-border overflow-hidden">
+      <div
+        ref={modalRef}
+        className="relative w-full max-w-3xl lg:max-w-4xl max-h-[90vh] flex flex-col rounded-2xl bg-surface-card shadow-2xl border border-surface-border overflow-hidden"
+      >
         {/* Header */}
         <div className="flex-shrink-0 flex items-center justify-between border-b border-surface-border bg-surface-subtle/40 dark:bg-surface-subtle/20 px-6 py-4">
           <div className="flex items-center gap-2.5">

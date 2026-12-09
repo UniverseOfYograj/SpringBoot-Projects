@@ -662,7 +662,7 @@ export function SimulatedCheckoutModal({
                 {activeTab === 'upi' && (
                   <div className="p-4 space-y-3.5">
                     <div className="flex flex-col sm:flex-row items-center gap-4 bg-surface-subtle/20 p-3 rounded-xl border border-surface-border/50">
-                      <div className="flex flex-col items-center justify-center p-2.5 bg-white rounded-lg border border-slate-200 shadow-e1">
+                      <div className="flex flex-col items-center justify-center p-2.5 bg-surface rounded-lg border border-surface-border shadow-e1">
                         <QrCode size={64} className="text-slate-800" aria-hidden="true" />
                         <span className="text-xs font-mono text-slate-500 mt-1">Illustrative Demo QR</span>
                       </div>

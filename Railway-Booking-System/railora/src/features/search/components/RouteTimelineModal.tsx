@@ -151,7 +151,7 @@ export function RouteTimelineModal({
                       className={`absolute -left-[23px] top-1.5 h-3.5 w-3.5 rounded-full border-2 transition-colors ${
                         isSegmentStop
                           ? 'border-cobalt-500 bg-cobalt-500 shadow-[0_0_8px_rgba(20,184,166,0.5)]'
-                          : 'border-slate-300 bg-white group-hover:border-cobalt-400'
+                          : 'border-slate-300 dark:border-slate-600 bg-surface group-hover:border-cobalt-400'
                       }`}
                       aria-hidden="true"
                     />
@@ -160,7 +160,7 @@ export function RouteTimelineModal({
                       className={`rounded-xl p-3 border transition-all ${
                         isSegmentStop
                           ? 'border-cobalt-300 bg-cobalt-50/50 shadow-e1'
-                          : 'border-surface-border/60 bg-white hover:border-surface-border'
+                          : 'border-surface-border/60 bg-surface hover:border-surface-border'
                       }`}
                     >
                       <div className="flex items-baseline justify-between gap-2">

@@ -72,6 +72,15 @@ export default function Header() {
                 : <Sun size={18} aria-hidden="true" />}
             </button>
 
+            {authState.status === 'authenticated' && (
+              <button
+                type="button"
+                onClick={() => void logout()}
+                className="min-h-11 rounded-md px-2 text-xs font-medium text-ink-secondary hover:text-ink-primary focus-visible:ring-2 focus-visible:ring-cobalt-500 md:hidden"
+              >
+                Sign out
+              </button>
+            )}
             {authState.status === 'loading' ? (
               <span role="status" className="hidden text-sm text-ink-muted md:inline">
                 {authState.isSlowWakeUp ? 'Restoring session / Waking server…' : 'Checking account…'}
